@@ -5,8 +5,9 @@
 // Supabase project URL and anon key (see README.md Step 1).
 // No billing required — Supabase is completely free to start.
 
-const SUPABASE_URL  = 'YOUR_SUPABASE_URL';         // e.g. https://xyzabc.supabase.co
-const SUPABASE_ANON = 'YOUR_SUPABASE_ANON_KEY';    // long JWT string from Supabase dashboard
+const SUPABASE_URL  = 'https://smyqjldupqfvwzaybovd.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNteXFqbGR1cHFmdnd6YXlib3ZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjM2NDMxMzYsImV4cCI6MjA3OTIxOTEzNn0.jX2_hCq6KxHn6XG41m3-pP68H2p76R686-6v7Xy7_f8';
+
 
 // Cross-tab real-time broadcast channel for Mock mode
 const syncChannel = (typeof BroadcastChannel !== 'undefined')

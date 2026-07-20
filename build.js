@@ -55,14 +55,16 @@ if (fs.existsSync(configPath)) {
   let content = fs.readFileSync(configPath, 'utf8');
 
   // Replace placeholder values with build-time environment variables if provided
-  const url = process.env.SUPABASE_URL || 'YOUR_SUPABASE_URL';
-  const anon = process.env.SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
-
-  content = content.replace('YOUR_SUPABASE_URL', url);
-  content = content.replace('YOUR_SUPABASE_ANON_KEY', anon);
+  if (process.env.SUPABASE_URL) {
+    content = content.replace(/const SUPABASE_URL\s*=.*?;/, `const SUPABASE_URL  = '${process.env.SUPABASE_URL}';`);
+  }
+  if (process.env.SUPABASE_ANON_KEY) {
+    content = content.replace(/const SUPABASE_ANON\s*=.*?;/, `const SUPABASE_ANON = '${process.env.SUPABASE_ANON_KEY}';`);
+  }
 
   fs.writeFileSync(configPath, content);
   console.log('Successfully injected Supabase environment variables into build output.');
+
 } else {
   console.warn('supabase-config.js not found in build path!');
 }
