@@ -85,8 +85,12 @@ function friendlyError(msg = '') {
   if (msg.includes('Password should'))     return 'Password must be at least 6 characters.';
   if (msg.includes('User not found'))      return 'No account found with that email.';
   if (msg.includes('Email not confirmed')) return 'Check your email for a confirmation link.';
+  if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network')) {
+    return 'Cloud database connection failed. Using local mode — please try again.';
+  }
   return msg || 'Something went wrong. Please try again.';
 }
+
 
 // ── Load navbar user info (Desktop + Mobile) ─────────────────
 async function loadNavbarUser() {

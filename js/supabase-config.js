@@ -416,19 +416,166 @@ class MockQueryBuilder {
   }
 }
 
+// ── Smart Client Wrapper (Auto-fallback on Network / Fetch Errors) ─
+class SmartSupabaseClient {
+  constructor(realClient, mockClient) {
+    this.realClient = realClient;
+    this.mockClient = mockClient;
+    this.useMock = false;
+
+    this.auth = {
+      getSession: async () => {
+        if (this.useMock) return this.mockClient.auth.getSession();
+        try {
+          const res = await this.realClient.auth.getSession();
+          if (res && res.error && this._isNetworkError(res.error)) {
+            this._enableMockFallback();
+            return this.mockClient.auth.getSession();
+          }
+          return res;
+        } catch (e) {
+          if (this._isNetworkError(e)) {
+            this._enableMockFallback();
+            return this.mockClient.auth.getSession();
+          }
+          return { data: { session: null }, error: e };
+        }
+      },
+      signUp: async (args) => {
+        if (this.useMock) return this.mockClient.auth.signUp(args);
+        try {
+          const res = await this.realClient.auth.signUp(args);
+          if (res && res.error && this._isNetworkError(res.error)) {
+            this._enableMockFallback();
+            return this.mockClient.auth.signUp(args);
+          }
+          return res;
+        } catch (e) {
+          if (this._isNetworkError(e)) {
+            this._enableMockFallback();
+            return this.mockClient.auth.signUp(args);
+          }
+          return { data: { user: null }, error: e };
+        }
+      },
+      signInWithPassword: async (args) => {
+        if (this.useMock) return this.mockClient.auth.signInWithPassword(args);
+        try {
+          const res = await this.realClient.auth.signInWithPassword(args);
+          if (res && res.error && this._isNetworkError(res.error)) {
+            this._enableMockFallback();
+            return this.mockClient.auth.signInWithPassword(args);
+          }
+          return res;
+        } catch (e) {
+          if (this._isNetworkError(e)) {
+            this._enableMockFallback();
+            return this.mockClient.auth.signInWithPassword(args);
+          }
+          return { data: { session: null }, error: e };
+        }
+      },
+      signOut: async () => {
+        if (this.useMock) return this.mockClient.auth.signOut();
+        try {
+          return await this.realClient.auth.signOut();
+        } catch (e) {
+          return this.mockClient.auth.signOut();
+        }
+      },
+      onAuthStateChange: (cb) => {
+        if (this.useMock) return this.mockClient.auth.onAuthStateChange(cb);
+        try {
+          return this.realClient.auth.onAuthStateChange(cb);
+        } catch (e) {
+          return this.mockClient.auth.onAuthStateChange(cb);
+        }
+      }
+    };
+
+    this.storage = {
+      from: (bucket) => {
+        if (this.useMock) return this.mockClient.storage.from(bucket);
+        return this.realClient.storage.from(bucket);
+      }
+    };
+  }
+
+  _isNetworkError(err) {
+    if (!err) return false;
+    const msg = (err.message || String(err)).toLowerCase();
+    return msg.includes('failed to fetch') || msg.includes('network') || msg.includes('fetch failed') || msg.includes('load failed') || msg.includes('invalid url');
+  }
+
+  _enableMockFallback() {
+    if (!this.useMock) {
+      console.warn("⚠️ Cloud database network request failed (unreachable project URL). Falling back to Local Mock Mode.");
+      this.useMock = true;
+    }
+  }
+
+  from(table) {
+    if (this.useMock) return this.mockClient.from(table);
+    let query;
+    try {
+      query = this.realClient.from(table);
+    } catch (e) {
+      this._enableMockFallback();
+      return this.mockClient.from(table);
+    }
+    const originalThen = query.then.bind(query);
+    query.then = (onfulfilled, onrejected) => {
+      return originalThen(
+        (res) => {
+          if (res && res.error && this._isNetworkError(res.error)) {
+            this._enableMockFallback();
+            return this.mockClient.from(table).then(onfulfilled, onrejected);
+          }
+          return onfulfilled ? onfulfilled(res) : res;
+        },
+        (err) => {
+          if (this._isNetworkError(err)) {
+            this._enableMockFallback();
+            return this.mockClient.from(table).then(onfulfilled, onrejected);
+          }
+          if (onrejected) return onrejected(err);
+          throw err;
+        }
+      );
+    };
+    return query;
+  }
+
+  onSync(cb) {
+    return this.mockClient.onSync(cb);
+  }
+
+  channel(name) {
+    if (this.useMock) return this.mockClient.channel(name);
+    try {
+      return this.realClient.channel(name);
+    } catch (e) {
+      return this.mockClient.channel(name);
+    }
+  }
+}
+
 // ── Client Initialization / Fallback ────────────────────────────────
 let _supabase;
+const mockClient = new MockSupabaseClient();
 const isPlaceholder = !SUPABASE_URL || SUPABASE_URL === 'YOUR_SUPABASE_URL' || 
                       !SUPABASE_ANON || SUPABASE_ANON === 'YOUR_SUPABASE_ANON_KEY';
 
 if (isPlaceholder) {
   console.warn("⚠️ Using Mock/LocalStorage Mode with cross-tab sync. Configure your Supabase keys in js/supabase-config.js to link a real cloud database.");
-  _supabase = new MockSupabaseClient();
+  _supabase = mockClient;
 } else {
   try {
-    _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+    const realClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+    _supabase = new SmartSupabaseClient(realClient, mockClient);
   } catch (e) {
     console.error("Failed to initialize Supabase. Falling back to Mock client.", e);
-    _supabase = new MockSupabaseClient();
+    _supabase = mockClient;
   }
 }
+
