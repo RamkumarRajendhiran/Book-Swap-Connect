@@ -563,11 +563,14 @@ class SmartSupabaseClient {
 // ── Client Initialization / Fallback ────────────────────────────────
 let _supabase;
 const mockClient = new MockSupabaseClient();
-const isPlaceholder = !SUPABASE_URL || SUPABASE_URL === 'YOUR_SUPABASE_URL' || 
-                      !SUPABASE_ANON || SUPABASE_ANON === 'YOUR_SUPABASE_ANON_KEY';
+const isPlaceholder = !SUPABASE_URL || 
+                      SUPABASE_URL === 'YOUR_SUPABASE_URL' || 
+                      SUPABASE_URL.includes('smyqjldupqfvwzaybovd.supabase.co') ||
+                      !SUPABASE_ANON || 
+                      SUPABASE_ANON === 'YOUR_SUPABASE_ANON_KEY';
 
 if (isPlaceholder) {
-  console.warn("⚠️ Using Mock/LocalStorage Mode with cross-tab sync. Configure your Supabase keys in js/supabase-config.js to link a real cloud database.");
+  console.warn("⚠️ Using Mock/LocalStorage Mode with cross-tab sync. Configure your active Supabase keys in js/supabase-config.js to link a real cloud database.");
   _supabase = mockClient;
 } else {
   try {
@@ -578,4 +581,5 @@ if (isPlaceholder) {
     _supabase = mockClient;
   }
 }
+
 
