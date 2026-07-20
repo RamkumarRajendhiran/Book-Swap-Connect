@@ -1,5 +1,5 @@
 // ============================================================
-// SWAPS.JS — Swap Requests & Private Location Reveal (Supabase)
+// SWAPS.JS — Swap Requests & Private Location Reveal (Supabase Realtime)
 // ============================================================
 
 let currentUser = null;
@@ -13,6 +13,13 @@ document.addEventListener('DOMContentLoaded', () => {
     initTabs();
     await loadIncoming();
     initLogout();
+
+    // Cross-tab real-time sync listener
+    setupDataSync((event) => {
+      if (!event.table || event.table === 'swaps' || event.table === 'books') {
+        loadTab(activeTab);
+      }
+    });
   });
 });
 
@@ -39,7 +46,7 @@ async function loadTab(tab) {
 // ── Incoming Requests ─────────────────────────────────────────
 async function loadIncoming() {
   const container = document.getElementById('swaps-container');
-  container.innerHTML = '<div class="loading-overlay"><div class="spinner"></div></div>';
+  if (!container) return;
 
   const { data: swaps, error } = await _supabase
     .from('swaps')
@@ -88,7 +95,7 @@ async function acceptSwap(swapId) {
   if (btn) { btn.disabled = true; btn.textContent = 'Sharing location…'; }
 
   try {
-    let ownerLocation = 'Local Area';
+    let ownerLocation = 'Local Reader Area';
     try {
       ownerLocation = await getApproxLocation();
     } catch (locErr) {
@@ -137,7 +144,7 @@ async function declineSwap(swapId) {
 // ── Outgoing Requests ─────────────────────────────────────────
 async function loadOutgoing() {
   const container = document.getElementById('swaps-container');
-  container.innerHTML = '<div class="loading-overlay"><div class="spinner"></div></div>';
+  if (!container) return;
 
   const { data: swaps, error } = await _supabase
     .from('swaps')
@@ -189,7 +196,7 @@ async function cancelSwap(swapId) {
 // ── Accepted Swaps (location reveal) ─────────────────────────
 async function loadAccepted() {
   const container = document.getElementById('swaps-container');
-  container.innerHTML = '<div class="loading-overlay"><div class="spinner"></div></div>';
+  if (!container) return;
 
   // Fetch swaps where user is owner OR requester
   const [ownerResult, requesterResult] = await Promise.all([
@@ -277,7 +284,7 @@ async function shareMyLocation(swapId) {
   if (btn) { btn.disabled = true; btn.textContent = 'Getting location…'; }
 
   try {
-    let location = 'Local Area';
+    let location = 'Local Reader Area';
     try {
       location = await getApproxLocation();
     } catch (locErr) {
@@ -346,6 +353,7 @@ function timeAgo(date) {
 }
 
 function initLogout() {
-  const btn = document.getElementById('logout-btn');
-  if (btn) btn.addEventListener('click', logoutUser);
+  document.querySelectorAll('#logout-btn, #mobile-logout-btn').forEach(btn => {
+    btn.addEventListener('click', logoutUser);
+  });
 }

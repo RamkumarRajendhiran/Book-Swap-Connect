@@ -8,8 +8,48 @@
 const SUPABASE_URL  = 'YOUR_SUPABASE_URL';         // e.g. https://xyzabc.supabase.co
 const SUPABASE_ANON = 'YOUR_SUPABASE_ANON_KEY';    // long JWT string from Supabase dashboard
 
+// Cross-tab real-time broadcast channel for Mock mode
+const syncChannel = (typeof BroadcastChannel !== 'undefined')
+  ? new BroadcastChannel('book_swap_connect_sync')
+  : null;
+
+const syncListeners = new Set();
+
+function notifySync(table, action = 'change') {
+  const eventData = { table, action, timestamp: Date.now() };
+  if (syncChannel) {
+    try { syncChannel.postMessage(eventData); } catch (e) { /* fallback */ }
+  }
+  // Local storage trigger for cross-window fallback
+  try {
+    localStorage.setItem('mock_last_sync_event', JSON.stringify(eventData));
+  } catch (e) {}
+  
+  // Notify internal listeners in the current tab
+  syncListeners.forEach(cb => {
+    try { cb(eventData); } catch (err) { console.error('Sync listener error:', err); }
+  });
+}
+
+if (syncChannel) {
+  syncChannel.onmessage = (event) => {
+    syncListeners.forEach(cb => {
+      try { cb(event.data); } catch (err) { console.error('Sync listener error:', err); }
+    });
+  };
+}
+
+window.addEventListener('storage', (e) => {
+  if (e.key === 'mock_last_sync_event' && e.newValue) {
+    try {
+      const data = JSON.parse(e.newValue);
+      syncListeners.forEach(cb => cb(data));
+    } catch (err) {}
+  }
+});
+
 // ============================================================
-// MOCK CLIENT FALLBACK (LocalStorage-based)
+// MOCK CLIENT FALLBACK (Multi-tab & Multi-user compatible)
 // ============================================================
 class MockSupabaseClient {
   constructor() {
@@ -46,7 +86,14 @@ class MockSupabaseClient {
       onAuthStateChangeCallbacks: [],
       
       getSession: async () => {
-        const sessionUser = JSON.parse(localStorage.getItem('mock_session_user') || 'null');
+        // Tab-isolated session via sessionStorage first, fallback to localStorage
+        let sessionUser = JSON.parse(sessionStorage.getItem('mock_session_user') || 'null');
+        if (!sessionUser) {
+          sessionUser = JSON.parse(localStorage.getItem('mock_session_user') || 'null');
+          if (sessionUser) {
+            sessionStorage.setItem('mock_session_user', JSON.stringify(sessionUser));
+          }
+        }
         return { data: { session: sessionUser ? { user: sessionUser } : null }, error: null };
       },
       
@@ -62,6 +109,9 @@ class MockSupabaseClient {
         };
         users.push({ ...newUser, password });
         localStorage.setItem('mock_users', JSON.stringify(users));
+        
+        // Save session per tab & update localStorage for fallback
+        sessionStorage.setItem('mock_session_user', JSON.stringify(newUser));
         localStorage.setItem('mock_session_user', JSON.stringify(newUser));
         
         // Notify callbacks
@@ -76,6 +126,7 @@ class MockSupabaseClient {
           return { data: { session: null }, error: { message: 'Invalid login credentials' } };
         }
         const sessionUser = { id: user.id, email: user.email, user_metadata: user.user_metadata };
+        sessionStorage.setItem('mock_session_user', JSON.stringify(sessionUser));
         localStorage.setItem('mock_session_user', JSON.stringify(sessionUser));
         
         // Notify callbacks
@@ -84,6 +135,7 @@ class MockSupabaseClient {
       },
 
       signOut: async () => {
+        sessionStorage.removeItem('mock_session_user');
         localStorage.removeItem('mock_session_user');
         this.auth.onAuthStateChangeCallbacks.forEach(cb => cb('SIGNED_OUT', null));
         return { error: null };
@@ -91,7 +143,10 @@ class MockSupabaseClient {
 
       onAuthStateChange: (callback) => {
         this.auth.onAuthStateChangeCallbacks.push(callback);
-        const sessionUser = JSON.parse(localStorage.getItem('mock_session_user') || 'null');
+        let sessionUser = JSON.parse(sessionStorage.getItem('mock_session_user') || 'null');
+        if (!sessionUser) {
+          sessionUser = JSON.parse(localStorage.getItem('mock_session_user') || 'null');
+        }
         callback(sessionUser ? 'SIGNED_IN' : 'SIGNED_OUT', sessionUser ? { user: sessionUser } : null);
         return { data: { subscription: { unsubscribe: () => {
           this.auth.onAuthStateChangeCallbacks = this.auth.onAuthStateChangeCallbacks.filter(cb => cb !== callback);
@@ -103,6 +158,26 @@ class MockSupabaseClient {
   from(table) {
     return new MockQueryBuilder(table);
   }
+
+  // Helper method to subscribe to real-time changes
+  onSync(callback) {
+    syncListeners.add(callback);
+    return () => syncListeners.delete(callback);
+  }
+
+  channel(name) {
+    return {
+      on: (event, filter, callback) => {
+        this.onSync((data) => {
+          if (!filter.table || data.table === filter.table || filter.table === '*') {
+            callback(data);
+          }
+        });
+        return this;
+      },
+      subscribe: () => this
+    };
+  }
 }
 
 class MockQueryBuilder {
@@ -113,13 +188,15 @@ class MockQueryBuilder {
     this.isSingle = false;
     this.limitVal = null;
     this.countOnly = false;
+    this.headOnly = false;
   }
 
   _getData() {
-    const data = JSON.parse(localStorage.getItem(`mock_table_${this.table}`) || '[]');
-    // Seed some initial data for books if empty to make the dashboard look populated
+    let data = JSON.parse(localStorage.getItem(`mock_table_${this.table}`) || '[]');
+    
+    // Seed initial books if empty
     if (this.table === 'books' && data.length === 0) {
-      const initialBooks = [
+      data = [
         {
           id: 'book_1',
           owner_id: 'user_dummy1',
@@ -129,7 +206,7 @@ class MockQueryBuilder {
           genre: 'fiction',
           cover_url: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=400',
           available: true,
-          created_at: new Date().toISOString()
+          created_at: new Date(Date.now() - 3600000 * 24 * 2).toISOString()
         },
         {
           id: 'book_2',
@@ -140,7 +217,7 @@ class MockQueryBuilder {
           genre: 'self-help',
           cover_url: 'https://images.unsplash.com/photo-1589829085413-56de8ae18c73?w=400',
           available: true,
-          created_at: new Date().toISOString()
+          created_at: new Date(Date.now() - 3600000 * 12).toISOString()
         },
         {
           id: 'book_3',
@@ -151,23 +228,33 @@ class MockQueryBuilder {
           genre: 'biography',
           cover_url: 'https://images.unsplash.com/photo-1531988042231-d39a9cc12a9a?w=400',
           available: true,
-          created_at: new Date().toISOString()
+          created_at: new Date(Date.now() - 3600000 * 2).toISOString()
         }
       ];
-      localStorage.setItem(`mock_table_${this.table}`, JSON.stringify(initialBooks));
-      return initialBooks;
+      localStorage.setItem(`mock_table_${this.table}`, JSON.stringify(data));
     }
+
+    // Seed dummy profiles if empty
+    if (this.table === 'profiles' && data.length === 0) {
+      data = [
+        { id: 'user_dummy1', display_name: 'Sarah Jenkins', email: 'sarah@example.com', bio: 'Avid fiction reader and book collector.', avatar_url: '', created_at: new Date().toISOString() },
+        { id: 'user_dummy2', display_name: 'Alex Martinez', email: 'alex@example.com', bio: 'Lover of non-fiction and science books.', avatar_url: '', created_at: new Date().toISOString() },
+        { id: 'user_dummy3', display_name: 'Emily Watson', email: 'emily@example.com', bio: 'Biographies, memoirs, and mystery fan.', avatar_url: '', created_at: new Date().toISOString() }
+      ];
+      localStorage.setItem(`mock_table_${this.table}`, JSON.stringify(data));
+    }
+
     return data;
   }
 
   _saveData(data) {
     localStorage.setItem(`mock_table_${this.table}`, JSON.stringify(data));
+    notifySync(this.table);
   }
 
   select(columns = '*', options = {}) {
-    if (options.count) {
-      this.countOnly = true;
-    }
+    if (options.count) this.countOnly = true;
+    if (options.head)  this.headOnly  = true;
     return this;
   }
 
@@ -290,6 +377,14 @@ class MockQueryBuilder {
             let valA = a[sort.column];
             let valB = b[sort.column];
             if (valA === undefined || valB === undefined) return 0;
+            
+            // Try parsing dates if ISO string
+            const dateA = Date.parse(valA);
+            const dateB = Date.parse(valB);
+            if (!isNaN(dateA) && !isNaN(dateB)) {
+              return sort.ascending ? dateA - dateB : dateB - dateA;
+            }
+
             if (typeof valA === 'string') {
               return sort.ascending ? valA.localeCompare(valB) : valB.localeCompare(valA);
             }
@@ -306,7 +401,7 @@ class MockQueryBuilder {
         }
 
         result = {
-          data: this.countOnly ? null : data,
+          data: (this.countOnly && this.headOnly) ? null : data,
           error: null,
           count: count
         };
@@ -326,7 +421,7 @@ const isPlaceholder = !SUPABASE_URL || SUPABASE_URL === 'YOUR_SUPABASE_URL' ||
                       !SUPABASE_ANON || SUPABASE_ANON === 'YOUR_SUPABASE_ANON_KEY';
 
 if (isPlaceholder) {
-  console.warn("⚠️ Using Mock/LocalStorage Mode. Configure your Supabase keys in js/supabase-config.js to link a real database.");
+  console.warn("⚠️ Using Mock/LocalStorage Mode with cross-tab sync. Configure your Supabase keys in js/supabase-config.js to link a real cloud database.");
   _supabase = new MockSupabaseClient();
 } else {
   try {
@@ -336,4 +431,3 @@ if (isPlaceholder) {
     _supabase = new MockSupabaseClient();
   }
 }
-

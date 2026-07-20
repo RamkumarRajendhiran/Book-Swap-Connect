@@ -1,5 +1,5 @@
 // ============================================================
-// LIBRARY.JS — Personal Book Collection (Supabase)
+// LIBRARY.JS — Personal Book Collection (Supabase with Realtime Sync)
 // ============================================================
 
 let currentUser      = null;
@@ -13,6 +13,13 @@ document.addEventListener('DOMContentLoaded', () => {
     await loadMyBooks();
     initAddBookModal();
     initLogout();
+
+    // Cross-tab real-time sync listener
+    setupDataSync((event) => {
+      if (!event.table || event.table === 'books' || event.table === 'swaps') {
+        loadMyBooks();
+      }
+    });
   });
 });
 
@@ -21,7 +28,9 @@ async function loadMyBooks() {
   const grid    = document.getElementById('my-books-grid');
   const counter = document.getElementById('book-count');
 
-  grid.innerHTML = '<div class="loading-overlay" style="grid-column:1/-1"><div class="spinner"></div></div>';
+  if (!grid.hasChildNodes() || grid.querySelector('.empty-state')) {
+    grid.innerHTML = '<div class="loading-overlay" style="grid-column:1/-1"><div class="spinner"></div></div>';
+  }
 
   const { data: books, error } = await _supabase
     .from('books')
@@ -31,9 +40,10 @@ async function loadMyBooks() {
 
   if (error) { showToast('Failed to load library.', 'error'); return; }
 
-  if (counter) counter.textContent = books.length;
+  const bookList = books || [];
+  if (counter) counter.textContent = bookList.length;
 
-  if (books.length === 0) {
+  if (bookList.length === 0) {
     grid.innerHTML = `
       <div class="empty-state" style="grid-column:1/-1">
         <div class="empty-icon">📚</div>
@@ -45,7 +55,7 @@ async function loadMyBooks() {
   }
 
   grid.innerHTML = '';
-  books.forEach(book => grid.appendChild(createMyBookCard(book)));
+  bookList.forEach(book => grid.appendChild(createMyBookCard(book)));
 }
 
 // ── Book Card (owner view) ────────────────────────────────────
@@ -121,7 +131,8 @@ function openAddBookModal() {
   uploadedImageFile = null;
   const modal = document.getElementById('add-book-modal');
   document.getElementById('add-book-form').reset();
-  document.getElementById('upload-preview').classList.remove('show');
+  const preview = document.getElementById('upload-preview');
+  if (preview) preview.classList.remove('show');
   modal.classList.add('active');
 }
 
@@ -135,34 +146,41 @@ function initAddBookModal() {
   const preview   = document.getElementById('upload-preview');
   const zone      = document.getElementById('upload-zone');
 
-  fileInput.addEventListener('change', () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    uploadedImageFile = file;
-    const reader = new FileReader();
-    reader.onload = e => { preview.src = e.target.result; preview.classList.add('show'); };
-    reader.readAsDataURL(file);
-  });
-
-  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
-  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
-  zone.addEventListener('drop', e => {
-    e.preventDefault();
-    zone.classList.remove('dragover');
-    const file = e.dataTransfer.files[0];
-    if (file && file.type.startsWith('image/')) {
+  if (fileInput) {
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      if (!file) return;
       uploadedImageFile = file;
       const reader = new FileReader();
-      reader.onload = ev => { preview.src = ev.target.result; preview.classList.add('show'); };
+      reader.onload = e => { preview.src = e.target.result; preview.classList.add('show'); };
       reader.readAsDataURL(file);
-    }
-  });
+    });
+  }
 
-  document.getElementById('add-book-modal').addEventListener('click', e => {
-    if (e.target === document.getElementById('add-book-modal')) closeAddBookModal();
-  });
+  if (zone) {
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) {
+        uploadedImageFile = file;
+        const reader = new FileReader();
+        reader.onload = ev => { preview.src = ev.target.result; preview.classList.add('show'); };
+        reader.readAsDataURL(file);
+      }
+    });
+  }
 
-  form.addEventListener('submit', handleAddBook);
+  const modal = document.getElementById('add-book-modal');
+  if (modal) {
+    modal.addEventListener('click', e => {
+      if (e.target === modal) closeAddBookModal();
+    });
+  }
+
+  if (form) form.addEventListener('submit', handleAddBook);
 }
 
 async function handleAddBook(e) {
@@ -194,11 +212,13 @@ async function handleAddBook(e) {
           coverUrl = publicUrl;
         } else {
           console.warn('Storage bucket upload failed, using image data URL fallback:', uploadError);
-          coverUrl = document.getElementById('upload-preview').src || '';
+          const preview = document.getElementById('upload-preview');
+          coverUrl = (preview && preview.src) || '';
         }
       } catch (storageErr) {
         console.warn('Storage exception, using preview fallback:', storageErr);
-        coverUrl = document.getElementById('upload-preview').src || '';
+        const preview = document.getElementById('upload-preview');
+        coverUrl = (preview && preview.src) || '';
       }
     }
 
@@ -228,12 +248,13 @@ async function handleAddBook(e) {
     console.error(err);
     showToast('Failed to add book. Try again.', 'error');
   } finally {
-    btn.disabled = false; btn.textContent = 'Add to Library';
+    btn.disabled = false; btn.textContent = 'Add to Library 📚';
   }
 }
 
 // ── Logout ────────────────────────────────────────────────────
 function initLogout() {
-  const btn = document.getElementById('logout-btn');
-  if (btn) btn.addEventListener('click', logoutUser);
+  document.querySelectorAll('#logout-btn, #mobile-logout-btn').forEach(btn => {
+    btn.addEventListener('click', logoutUser);
+  });
 }

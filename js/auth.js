@@ -1,5 +1,5 @@
 // ============================================================
-// AUTH.JS — Authentication Logic (Supabase)
+// AUTH.JS — Authentication Logic & Multi-Device Sync (Supabase)
 // ============================================================
 
 // ── Toast ─────────────────────────────────────────────────────
@@ -88,13 +88,13 @@ function friendlyError(msg = '') {
   return msg || 'Something went wrong. Please try again.';
 }
 
-// ── Load navbar user info ─────────────────────────────────────
+// ── Load navbar user info (Desktop + Mobile) ─────────────────
 async function loadNavbarUser() {
   const { data: { session } } = await _supabase.auth.getSession();
   if (!session) return;
 
-  const avatarEl = document.getElementById('nav-avatar');
-  if (!avatarEl) return;
+  const desktopAvatar = document.getElementById('nav-avatar');
+  const mobileAvatar  = document.getElementById('mobile-nav-avatar');
 
   const { data: profile } = await _supabase
     .from('profiles')
@@ -104,26 +104,62 @@ async function loadNavbarUser() {
 
   const name = (profile && profile.display_name) || session.user.email || 'U';
 
-  if (profile && profile.avatar_url) {
-    avatarEl.innerHTML = `<img src="${profile.avatar_url}" class="avatar" alt="${escapeHtml(name)}">`;
-  } else {
-    avatarEl.innerHTML = `<div class="avatar-placeholder">${name.charAt(0).toUpperCase()}</div>`;
-  }
+  const avatarContent = (profile && profile.avatar_url)
+    ? `<img src="${profile.avatar_url}" class="avatar" alt="${escapeHtml(name)}">`
+    : `<div class="avatar-placeholder">${name.charAt(0).toUpperCase()}</div>`;
 
-  // Pending swap badge (poll every 30s — no realtime on free Supabase tier)
-  const badge = document.getElementById('swap-badge');
-  if (badge) {
-    const updateBadge = async () => {
-      const { count } = await _supabase
-        .from('swaps')
-        .select('*', { count: 'exact', head: true })
-        .eq('owner_id', session.user.id)
-        .eq('status', 'pending');
+  if (desktopAvatar) desktopAvatar.innerHTML = avatarContent;
+  if (mobileAvatar)  mobileAvatar.innerHTML  = avatarContent;
+
+  // Update Swap Badge counts
+  await updateSwapBadge(session.user.id);
+  
+  // Set up periodic refresh for badge
+  if (!window._swapBadgeInterval) {
+    window._swapBadgeInterval = setInterval(() => updateSwapBadge(session.user.id), 15000);
+  }
+}
+
+async function updateSwapBadge(userId) {
+  if (!userId) return;
+  const { count } = await _supabase
+    .from('swaps')
+    .select('*', { count: 'exact', head: true })
+    .eq('owner_id', userId)
+    .eq('status', 'pending');
+
+  const badges = [
+    document.getElementById('swap-badge'),
+    document.getElementById('mobile-swap-badge')
+  ];
+
+  badges.forEach(badge => {
+    if (badge) {
       badge.textContent = count || 0;
-      badge.style.display = count > 0 ? 'inline-flex' : 'none';
-    };
-    updateBadge();
-    setInterval(updateBadge, 30000);
+      badge.style.display = (count && count > 0) ? 'inline-flex' : 'none';
+    }
+  });
+}
+
+// ── Subscribe to real-time / cross-tab data changes ──────────
+function setupDataSync(onDataChange) {
+  if (_supabase && typeof _supabase.onSync === 'function') {
+    _supabase.onSync((event) => {
+      onDataChange(event);
+      // Auto-refresh badge on sync
+      _supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session) updateSwapBadge(session.user.id);
+      });
+    });
+  } else if (_supabase && typeof _supabase.channel === 'function') {
+    // Real Supabase channel fallback
+    const channel = _supabase.channel('public:db-sync');
+    channel.on('postgres_changes', { event: '*', schema: 'public' }, (payload) => {
+      onDataChange(payload);
+      _supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session) updateSwapBadge(session.user.id);
+      });
+    }).subscribe();
   }
 }
 
@@ -162,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
           document.getElementById('login-email').value.trim(),
           document.getElementById('login-password').value
         );
-      } finally { btn.disabled = false; btn.textContent = 'Sign In'; }
+      } finally { btn.disabled = false; btn.textContent = 'Sign In →'; }
     });
   }
 
@@ -183,7 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
           document.getElementById('register-email').value.trim(),
           password
         );
-      } finally { btn.disabled = false; btn.textContent = 'Create Account'; }
+      } finally { btn.disabled = false; btn.textContent = 'Create Account →'; }
     });
   }
 });

@@ -1,5 +1,5 @@
 // ============================================================
-// DASHBOARD.JS — Browse All Books (Supabase)
+// DASHBOARD.JS — Browse All Books (Supabase with Realtime Sync)
 // ============================================================
 
 let currentUser = null;
@@ -16,14 +16,24 @@ document.addEventListener('DOMContentLoaded', () => {
     initGenreFilters();
     await loadAllBooks();
     initLogout();
+
+    // Cross-tab real-time sync listener
+    setupDataSync((event) => {
+      if (!event.table || event.table === 'books' || event.table === 'swaps') {
+        loadAllBooks();
+      }
+    });
   });
 });
 
 // ── Load all available books ───────────────────
 async function loadAllBooks() {
   const countEl = document.getElementById('book-count');
-  document.getElementById('books-grid').innerHTML =
-    '<div class="loading-overlay" style="grid-column:1/-1"><div class="spinner"></div></div>';
+  const grid    = document.getElementById('books-grid');
+  
+  if (!grid.hasChildNodes() || grid.querySelector('.empty-state')) {
+    grid.innerHTML = '<div class="loading-overlay" style="grid-column:1/-1"><div class="spinner"></div></div>';
+  }
 
   const { data: books, error } = await _supabase
     .from('books')
@@ -36,7 +46,6 @@ async function loadAllBooks() {
     return; 
   }
 
-  console.log(`[Book Swap Connect] Successfully loaded ${books ? books.length : 0} books from database:`, books);
   allBooks = books || [];
   if (countEl) countEl.textContent = allBooks.length;
   renderBooks();
@@ -50,7 +59,7 @@ function renderBooks() {
   if (searchTerm) {
     const q = searchTerm.toLowerCase();
     filtered = filtered.filter(b =>
-      b.title.toLowerCase().includes(q) ||
+      (b.title || '').toLowerCase().includes(q) ||
       (b.author     || '').toLowerCase().includes(q) ||
       (b.owner_name || '').toLowerCase().includes(q)
     );
@@ -183,7 +192,7 @@ async function confirmSwapRequest() {
 
   const { error } = await _supabase.from('swaps').insert({
     requester_id:   currentUser.id,
-    requester_name: (profile && profile.display_name) || 'Anonymous',
+    requester_name: (profile && profile.display_name) || currentUser.email || 'Anonymous',
     book_id:        bookId,
     book_title:     bookTitle,
     owner_id:       ownerId,
@@ -195,6 +204,7 @@ async function confirmSwapRequest() {
   } else {
     showToast('Swap request sent! 📬', 'success');
     closeSwapModal();
+    await loadAllBooks();
   }
 
   btn.disabled = false; btn.textContent = 'Send Request';
@@ -202,6 +212,7 @@ async function confirmSwapRequest() {
 
 // ── Logout ────────────────────────────────────────────────────
 function initLogout() {
-  const btn = document.getElementById('logout-btn');
-  if (btn) btn.addEventListener('click', logoutUser);
+  document.querySelectorAll('#logout-btn, #mobile-logout-btn').forEach(btn => {
+    btn.addEventListener('click', logoutUser);
+  });
 }
