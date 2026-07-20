@@ -225,3 +225,4 @@ Location is obtained from the browser's Geolocation API and **reverse-geocoded t
 
 More than enough for a personal or small community project — **no credit card needed**.
 "# Book-Swap-Connect" 
+"# Book-Swap-Connect" 
