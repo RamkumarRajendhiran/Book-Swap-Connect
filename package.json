@@ -1,0 +1,12 @@
+{
+  "name": "book-swap-connect",
+  "version": "1.0.0",
+  "description": "Book Swap Connect with Vercel deployment support",
+  "main": "index.html",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

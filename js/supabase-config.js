@@ -1,0 +1,339 @@
+// ============================================================
+// SUPABASE CONFIGURATION — Book Swap Connect
+// ============================================================
+// SETUP: Replace the two placeholder values below with your
+// Supabase project URL and anon key (see README.md Step 1).
+// No billing required — Supabase is completely free to start.
+
+const SUPABASE_URL  = 'YOUR_SUPABASE_URL';         // e.g. https://xyzabc.supabase.co
+const SUPABASE_ANON = 'YOUR_SUPABASE_ANON_KEY';    // long JWT string from Supabase dashboard
+
+// ============================================================
+// MOCK CLIENT FALLBACK (LocalStorage-based)
+// ============================================================
+class MockSupabaseClient {
+  constructor() {
+    this.storage = {
+      from: (bucket) => ({
+        upload: async (filePath, file) => {
+          console.log(`[Mock Storage] Uploading file to bucket '${bucket}': ${filePath}`);
+          return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              try {
+                localStorage.setItem(`mock_storage_${bucket}_${filePath}`, reader.result);
+              } catch (e) {
+                console.warn('[Mock Storage] Storage limit reached, using fallback preview.');
+              }
+              resolve({ data: { path: filePath }, error: null });
+            };
+            reader.readAsDataURL(file);
+          });
+        },
+        remove: async (paths) => {
+          console.log(`[Mock Storage] Removing files from bucket '${bucket}':`, paths);
+          paths.forEach(p => localStorage.removeItem(`mock_storage_${bucket}_${p}`));
+          return { error: null };
+        },
+        getPublicUrl: (filePath) => {
+          const stored = localStorage.getItem(`mock_storage_${bucket}_${filePath}`);
+          return { data: { publicUrl: stored || 'https://images.unsplash.com/photo-1543002588-bfa74002ed7e?w=150' } };
+        }
+      })
+    };
+
+    this.auth = {
+      onAuthStateChangeCallbacks: [],
+      
+      getSession: async () => {
+        const sessionUser = JSON.parse(localStorage.getItem('mock_session_user') || 'null');
+        return { data: { session: sessionUser ? { user: sessionUser } : null }, error: null };
+      },
+      
+      signUp: async ({ email, password, options }) => {
+        const users = JSON.parse(localStorage.getItem('mock_users') || '[]');
+        if (users.some(u => u.email === email)) {
+          return { data: { user: null }, error: { message: 'already registered' } };
+        }
+        const newUser = {
+          id: 'user_' + Math.random().toString(36).substr(2, 9),
+          email,
+          user_metadata: options?.data || {}
+        };
+        users.push({ ...newUser, password });
+        localStorage.setItem('mock_users', JSON.stringify(users));
+        localStorage.setItem('mock_session_user', JSON.stringify(newUser));
+        
+        // Notify callbacks
+        this.auth.onAuthStateChangeCallbacks.forEach(cb => cb('SIGNED_IN', { user: newUser }));
+        return { data: { user: newUser }, error: null };
+      },
+
+      signInWithPassword: async ({ email, password }) => {
+        const users = JSON.parse(localStorage.getItem('mock_users') || '[]');
+        const user = users.find(u => u.email === email && u.password === password);
+        if (!user) {
+          return { data: { session: null }, error: { message: 'Invalid login credentials' } };
+        }
+        const sessionUser = { id: user.id, email: user.email, user_metadata: user.user_metadata };
+        localStorage.setItem('mock_session_user', JSON.stringify(sessionUser));
+        
+        // Notify callbacks
+        this.auth.onAuthStateChangeCallbacks.forEach(cb => cb('SIGNED_IN', { user: sessionUser }));
+        return { data: { session: { user: sessionUser } }, error: null };
+      },
+
+      signOut: async () => {
+        localStorage.removeItem('mock_session_user');
+        this.auth.onAuthStateChangeCallbacks.forEach(cb => cb('SIGNED_OUT', null));
+        return { error: null };
+      },
+
+      onAuthStateChange: (callback) => {
+        this.auth.onAuthStateChangeCallbacks.push(callback);
+        const sessionUser = JSON.parse(localStorage.getItem('mock_session_user') || 'null');
+        callback(sessionUser ? 'SIGNED_IN' : 'SIGNED_OUT', sessionUser ? { user: sessionUser } : null);
+        return { data: { subscription: { unsubscribe: () => {
+          this.auth.onAuthStateChangeCallbacks = this.auth.onAuthStateChangeCallbacks.filter(cb => cb !== callback);
+        } } } };
+      }
+    };
+  }
+
+  from(table) {
+    return new MockQueryBuilder(table);
+  }
+}
+
+class MockQueryBuilder {
+  constructor(table) {
+    this.table = table;
+    this.filters = [];
+    this.sorts = [];
+    this.isSingle = false;
+    this.limitVal = null;
+    this.countOnly = false;
+  }
+
+  _getData() {
+    const data = JSON.parse(localStorage.getItem(`mock_table_${this.table}`) || '[]');
+    // Seed some initial data for books if empty to make the dashboard look populated
+    if (this.table === 'books' && data.length === 0) {
+      const initialBooks = [
+        {
+          id: 'book_1',
+          owner_id: 'user_dummy1',
+          owner_name: 'Sarah Jenkins',
+          title: 'The Midnight Library',
+          author: 'Matt Haig',
+          genre: 'fiction',
+          cover_url: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=400',
+          available: true,
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'book_2',
+          owner_id: 'user_dummy2',
+          owner_name: 'Alex Martinez',
+          title: 'Atomic Habits',
+          author: 'James Clear',
+          genre: 'self-help',
+          cover_url: 'https://images.unsplash.com/photo-1589829085413-56de8ae18c73?w=400',
+          available: true,
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'book_3',
+          owner_id: 'user_dummy3',
+          owner_name: 'Emily Watson',
+          title: 'Educated',
+          author: 'Tara Westover',
+          genre: 'biography',
+          cover_url: 'https://images.unsplash.com/photo-1531988042231-d39a9cc12a9a?w=400',
+          available: true,
+          created_at: new Date().toISOString()
+        }
+      ];
+      localStorage.setItem(`mock_table_${this.table}`, JSON.stringify(initialBooks));
+      return initialBooks;
+    }
+    return data;
+  }
+
+  _saveData(data) {
+    localStorage.setItem(`mock_table_${this.table}`, JSON.stringify(data));
+  }
+
+  select(columns = '*', options = {}) {
+    if (options.count) {
+      this.countOnly = true;
+    }
+    return this;
+  }
+
+  insert(rows) {
+    const data = this._getData();
+    const rowsArray = Array.isArray(rows) ? rows : [rows];
+    const inserted = [];
+    for (const r of rowsArray) {
+      const newRow = {
+        id: r.id || 'id_' + Math.random().toString(36).substr(2, 9),
+        created_at: new Date().toISOString(),
+        ...r
+      };
+      data.push(newRow);
+      inserted.push(newRow);
+    }
+    this._saveData(data);
+    
+    const result = { data: Array.isArray(rows) ? inserted : inserted[0], error: null };
+    return Promise.resolve(result);
+  }
+
+  update(values) {
+    this.executeAction = () => {
+      let currentData = this._getData();
+      let updatedRows = [];
+      currentData = currentData.map(row => {
+        let match = true;
+        for (const filter of this.filters) {
+          if (filter.type === 'neq') {
+            if (row[filter.column] === filter.value) match = false;
+          } else {
+            if (row[filter.column] !== filter.value) match = false;
+          }
+        }
+        if (match) {
+          const updated = { ...row, ...values };
+          updatedRows.push(updated);
+          return updated;
+        }
+        return row;
+      });
+      this._saveData(currentData);
+      return { data: this.isSingle ? (updatedRows[0] || null) : updatedRows, error: null };
+    };
+    return this;
+  }
+
+  delete() {
+    this.executeAction = () => {
+      let currentData = this._getData();
+      let remaining = [];
+      let deleted = [];
+      for (const row of currentData) {
+        let match = true;
+        for (const filter of this.filters) {
+          if (filter.type === 'neq') {
+            if (row[filter.column] === filter.value) match = false;
+          } else {
+            if (row[filter.column] !== filter.value) match = false;
+          }
+        }
+        if (match) {
+          deleted.push(row);
+        } else {
+          remaining.push(row);
+        }
+      }
+      this._saveData(remaining);
+      return { data: deleted, error: null };
+    };
+    return this;
+  }
+
+  eq(column, value) {
+    this.filters.push({ column, value });
+    return this;
+  }
+
+  neq(column, value) {
+    this.filters.push({ column, value, type: 'neq' });
+    return this;
+  }
+
+  order(column, options = {}) {
+    this.sorts.push({ column, ascending: options.ascending !== false });
+    return this;
+  }
+
+  single() {
+    this.isSingle = true;
+    return this;
+  }
+
+  limit(val) {
+    this.limitVal = val;
+    return this;
+  }
+
+  async then(onfulfilled, onrejected) {
+    try {
+      let result;
+      if (this.executeAction) {
+        result = this.executeAction();
+      } else {
+        let data = this._getData();
+
+        // Apply filters
+        for (const filter of this.filters) {
+          if (filter.type === 'neq') {
+            data = data.filter(row => row[filter.column] !== filter.value);
+          } else {
+            data = data.filter(row => row[filter.column] === filter.value);
+          }
+        }
+
+        // Apply sorts
+        for (const sort of this.sorts) {
+          data.sort((a, b) => {
+            let valA = a[sort.column];
+            let valB = b[sort.column];
+            if (valA === undefined || valB === undefined) return 0;
+            if (typeof valA === 'string') {
+              return sort.ascending ? valA.localeCompare(valB) : valB.localeCompare(valA);
+            }
+            return sort.ascending ? valA - valB : valB - valA;
+          });
+        }
+
+        const count = data.length;
+
+        if (this.isSingle) {
+          data = data.length > 0 ? data[0] : null;
+        } else if (this.limitVal !== null) {
+          data = data.slice(0, this.limitVal);
+        }
+
+        result = {
+          data: this.countOnly ? null : data,
+          error: null,
+          count: count
+        };
+      }
+
+      return onfulfilled ? onfulfilled(result) : result;
+    } catch (err) {
+      if (onrejected) return onrejected(err);
+      throw err;
+    }
+  }
+}
+
+// ── Client Initialization / Fallback ────────────────────────────────
+let _supabase;
+const isPlaceholder = !SUPABASE_URL || SUPABASE_URL === 'YOUR_SUPABASE_URL' || 
+                      !SUPABASE_ANON || SUPABASE_ANON === 'YOUR_SUPABASE_ANON_KEY';
+
+if (isPlaceholder) {
+  console.warn("⚠️ Using Mock/LocalStorage Mode. Configure your Supabase keys in js/supabase-config.js to link a real database.");
+  _supabase = new MockSupabaseClient();
+} else {
+  try {
+    _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+  } catch (e) {
+    console.error("Failed to initialize Supabase. Falling back to Mock client.", e);
+    _supabase = new MockSupabaseClient();
+  }
+}
+

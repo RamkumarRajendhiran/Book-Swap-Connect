@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Book Swap Connect</title>
+  <meta name="description" content="Browse available books from readers in your community and request exchanges.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="mesh-bg"><div class="orb3"></div></div>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Navigation -->
+  <nav class="navbar" role="navigation" aria-label="Main navigation">
+    <a href="dashboard.html" class="navbar-brand">
+      <div class="brand-icon">📚</div>
+      Book Swap Connect
+    </a>
+
+    <ul class="navbar-nav">
+      <li><a href="dashboard.html" class="nav-link active" id="nav-dashboard">🏠 Browse</a></li>
+      <li><a href="library.html"   class="nav-link"        id="nav-library">📚 My Library</a></li>
+      <li>
+        <a href="swaps.html" class="nav-link" id="nav-swaps" style="position:relative">
+          🔄 Swaps
+          <span class="nav-badge hidden" id="swap-badge">0</span>
+        </a>
+      </li>
+      <li><a href="profile.html"   class="nav-link"        id="nav-profile">👤 Profile</a></li>
+    </ul>
+
+    <div class="navbar-user">
+      <div id="nav-avatar"></div>
+      <button id="logout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="page-container">
+    <!-- Header -->
+    <div class="page-header flex justify-between items-center" style="flex-wrap:wrap;gap:16px">
+      <div>
+        <h1 class="page-title">Discover Books</h1>
+        <p class="text-muted text-sm">
+          <span id="book-count">0</span> books available for exchange
+        </p>
+      </div>
+      <a href="library.html" class="btn btn-primary">+ Add My Books</a>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="card" style="padding:20px;margin-bottom:28px">
+      <div class="flex gap-16 items-center" style="flex-wrap:wrap">
+        <div class="search-container" style="flex:1;min-width:200px">
+          <span class="search-icon">🔍</span>
+          <input
+            type="text"
+            id="search-input"
+            class="form-input search-input"
+            placeholder="Search by title, author, or reader…"
+          >
+        </div>
+        <div class="flex gap-8" style="flex-wrap:wrap" role="group" aria-label="Genre filters">
+          <button class="tab-btn active" data-genre="all"      id="filter-all">All</button>
+          <button class="tab-btn"        data-genre="fiction"  id="filter-fiction">Fiction</button>
+          <button class="tab-btn"        data-genre="non-fiction" id="filter-nonfiction">Non-Fiction</button>
+          <button class="tab-btn"        data-genre="science"  id="filter-science">Science</button>
+          <button class="tab-btn"        data-genre="history"  id="filter-history">History</button>
+          <button class="tab-btn"        data-genre="biography" id="filter-bio">Biography</button>
+          <button class="tab-btn"        data-genre="other"    id="filter-other">Other</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Books Grid -->
+    <div id="books-grid" class="books-grid">
+      <div class="loading-overlay" style="grid-column:1/-1">
+        <div class="spinner"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Swap Request Modal -->
+  <div class="modal-overlay" id="swap-modal" role="dialog" aria-modal="true" aria-labelledby="swap-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="swap-modal-title">Request Book Swap</h3>
+        <button class="modal-close" onclick="closeSwapModal()" aria-label="Close modal">✕</button>
+      </div>
+
+      <div class="card" style="padding:20px;margin-bottom:20px;border-color:rgba(99,102,241,0.2)">
+        <div style="font-size:1.5rem;margin-bottom:8px">📖</div>
+        <div style="font-weight:600;margin-bottom:4px" id="swap-book-title">Book Title</div>
+        <div class="text-sm text-muted">by <span id="swap-owner-name">Owner Name</span></div>
+      </div>
+
+      <p class="text-sm text-muted" style="margin-bottom:20px;line-height:1.6">
+        Send a swap request to the book owner. If they accept,
+        <strong style="color:var(--emerald)">both of you will see each other's approximate location</strong>
+        so you can arrange the exchange. Your location stays private until both parties agree.
+      </p>
+
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-ghost" style="flex:1" onclick="closeSwapModal()">Cancel</button>
+        <button class="btn btn-primary" style="flex:2" id="confirm-swap-btn" onclick="confirmSwapRequest()">Send Request 📬</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>
