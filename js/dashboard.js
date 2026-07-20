@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// ── Load all available books (excluding own) ───────────────────
+// ── Load all available books ───────────────────
 async function loadAllBooks() {
   const countEl = document.getElementById('book-count');
   document.getElementById('books-grid').innerHTML =
@@ -29,10 +29,13 @@ async function loadAllBooks() {
     .from('books')
     .select('*')
     .eq('available', true)
-    .neq('owner_id', currentUser.id)
     .order('created_at', { ascending: false });
 
-  if (error) { showToast('Failed to load books.', 'error'); return; }
+  if (error) { 
+    console.error('Failed to load books:', error);
+    showToast('Failed to load books.', 'error'); 
+    return; 
+  }
 
   allBooks = books || [];
   if (countEl) countEl.textContent = allBooks.length;
@@ -81,6 +84,14 @@ function createBookCard(book) {
     : `<div class="book-cover-placeholder">📖<span style="font-size:0.7rem">${escapeHtml(book.genre||'')}</span></div>`;
 
   const initial = (book.owner_name || 'A').charAt(0).toUpperCase();
+  const isMine  = currentUser && book.owner_id === currentUser.id;
+
+  const actionBtn = isMine
+    ? `<div style="margin-top:12px;text-align:center"><span class="badge badge-accepted" style="font-size:0.75rem;padding:6px 12px;display:inline-block;width:100%">Your Listing</span></div>`
+    : `<button class="btn btn-primary btn-sm w-full" style="margin-top:12px"
+        onclick="openSwapModal('${book.id}','${escapeHtml(book.title)}','${escapeHtml(book.owner_name||'')}','${book.owner_id}')">
+        🔄 Request Swap
+      </button>`;
 
   card.innerHTML = `
     ${coverHtml}
@@ -89,13 +100,10 @@ function createBookCard(book) {
       <div class="book-author">${escapeHtml(book.author || 'Unknown Author')}</div>
       <div class="book-owner">
         <div style="background:linear-gradient(135deg,var(--indigo),var(--purple));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.6rem;color:#fff;border-radius:50%;width:20px;height:20px;flex-shrink:0">${initial}</div>
-        <span>${escapeHtml(book.owner_name || 'Anonymous')}</span>
+        <span>${escapeHtml(book.owner_name || 'Anonymous')}${isMine ? ' (You)' : ''}</span>
       </div>
       <span class="badge badge-pending" style="margin-top:6px;font-size:0.68rem">${escapeHtml(book.genre || 'General')}</span>
-      <button class="btn btn-primary btn-sm w-full" style="margin-top:12px"
-        onclick="openSwapModal('${book.id}','${escapeHtml(book.title)}','${escapeHtml(book.owner_name||'')}','${book.owner_id}')">
-        🔄 Request Swap
-      </button>
+      ${actionBtn}
     </div>`;
 
   return card;

@@ -88,7 +88,14 @@ async function acceptSwap(swapId) {
   if (btn) { btn.disabled = true; btn.textContent = 'Sharing location…'; }
 
   try {
-    const ownerLocation = await getApproxLocation();
+    let ownerLocation = 'Local Area';
+    try {
+      ownerLocation = await getApproxLocation();
+    } catch (locErr) {
+      console.warn('Geolocation failed/denied, offering prompt fallback:', locErr);
+      const manual = prompt('Enter your city or area to share with your swap partner:', 'Local Reader Area');
+      if (manual && manual.trim()) ownerLocation = manual.trim();
+    }
 
     const { data: swapData, error: fetchErr } = await _supabase
       .from('swaps').select('book_id').eq('id', swapId).single();
@@ -105,7 +112,7 @@ async function acceptSwap(swapId) {
     if (error) throw error;
 
     // Mark book unavailable
-    if (swapData.book_id) {
+    if (swapData && swapData.book_id) {
       await _supabase.from('books').update({ available: false }).eq('id', swapData.book_id);
     }
 
@@ -113,11 +120,7 @@ async function acceptSwap(swapId) {
     await loadIncoming();
   } catch (err) {
     console.error(err);
-    if (err.code === 'LOCATION_DENIED') {
-      showToast('Location access is required to accept a swap.', 'warning');
-    } else {
-      showToast('Failed to accept. Please try again.', 'error');
-    }
+    showToast('Failed to accept swap. Please try again.', 'error');
     if (btn) { btn.disabled = false; btn.textContent = '✓ Accept'; }
   }
 }
@@ -274,17 +277,22 @@ async function shareMyLocation(swapId) {
   if (btn) { btn.disabled = true; btn.textContent = 'Getting location…'; }
 
   try {
-    const location = await getApproxLocation();
+    let location = 'Local Area';
+    try {
+      location = await getApproxLocation();
+    } catch (locErr) {
+      console.warn('Geolocation failed/denied, offering prompt fallback:', locErr);
+      const manual = prompt('Enter your city or area to share:', 'Local Reader Area');
+      if (manual && manual.trim()) location = manual.trim();
+    }
+
     const { error } = await _supabase.from('swaps').update({ requester_location: location }).eq('id', swapId);
     if (error) throw error;
     showToast('Your location has been shared! 📍', 'success');
     await loadAccepted();
   } catch (err) {
-    if (err.code === 'LOCATION_DENIED') {
-      showToast('Please allow location access to connect.', 'warning');
-    } else {
-      showToast('Could not share location. Try again.', 'error');
-    }
+    console.error(err);
+    showToast('Could not share location. Try again.', 'error');
     if (btn) { btn.disabled = false; btn.textContent = '📍 Share My Location to Connect'; }
   }
 }

@@ -177,22 +177,29 @@ async function handleAddBook(e) {
   try {
     let coverUrl = '';
 
-    // Upload cover image to Supabase Storage
+    // Upload cover image to Supabase Storage (with fallback if bucket is unconfigured)
     if (uploadedImageFile) {
-      const ext  = uploadedImageFile.name.split('.').pop();
-      const path = `${currentUser.id}/${Date.now()}.${ext}`;
+      try {
+        const ext  = uploadedImageFile.name.split('.').pop();
+        const path = `${currentUser.id}/${Date.now()}.${ext}`;
 
-      const { error: uploadError } = await _supabase.storage
-        .from('covers')
-        .upload(path, uploadedImageFile, { upsert: false });
+        const { error: uploadError } = await _supabase.storage
+          .from('covers')
+          .upload(path, uploadedImageFile, { upsert: false });
 
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = _supabase.storage
-        .from('covers')
-        .getPublicUrl(path);
-
-      coverUrl = publicUrl;
+        if (!uploadError) {
+          const { data: { publicUrl } } = _supabase.storage
+            .from('covers')
+            .getPublicUrl(path);
+          coverUrl = publicUrl;
+        } else {
+          console.warn('Storage bucket upload failed, using image data URL fallback:', uploadError);
+          coverUrl = document.getElementById('upload-preview').src || '';
+        }
+      } catch (storageErr) {
+        console.warn('Storage exception, using preview fallback:', storageErr);
+        coverUrl = document.getElementById('upload-preview').src || '';
+      }
     }
 
     // Fetch owner display name from profile
@@ -204,7 +211,7 @@ async function handleAddBook(e) {
 
     const { error: insertError } = await _supabase.from('books').insert({
       owner_id:   currentUser.id,
-      owner_name: (profile && profile.display_name) || 'Anonymous',
+      owner_name: (profile && profile.display_name) || currentUser.email || 'Anonymous',
       title,
       author,
       genre,
