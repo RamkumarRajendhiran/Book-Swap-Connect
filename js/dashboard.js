@@ -28,7 +28,6 @@ async function loadAllBooks() {
   const { data: books, error } = await _supabase
     .from('books')
     .select('*')
-    .eq('available', true)
     .order('created_at', { ascending: false });
 
   if (error) { 
@@ -86,12 +85,17 @@ function createBookCard(book) {
   const initial = (book.owner_name || 'A').charAt(0).toUpperCase();
   const isMine  = currentUser && book.owner_id === currentUser.id;
 
-  const actionBtn = isMine
-    ? `<div style="margin-top:12px;text-align:center"><span class="badge badge-accepted" style="font-size:0.75rem;padding:6px 12px;display:inline-block;width:100%">Your Listing</span></div>`
-    : `<button class="btn btn-primary btn-sm w-full" style="margin-top:12px"
+  let actionBtn;
+  if (isMine) {
+    actionBtn = `<div style="margin-top:12px;text-align:center"><span class="badge badge-accepted" style="font-size:0.75rem;padding:6px 12px;display:inline-block;width:100%">Your Listing</span></div>`;
+  } else if (!book.available) {
+    actionBtn = `<div style="margin-top:12px;text-align:center"><span class="badge badge-declined" style="font-size:0.75rem;padding:6px 12px;display:inline-block;width:100%">Currently Unavailable</span></div>`;
+  } else {
+    actionBtn = `<button class="btn btn-primary btn-sm w-full" style="margin-top:12px"
         onclick="openSwapModal('${book.id}','${escapeHtml(book.title)}','${escapeHtml(book.owner_name||'')}','${book.owner_id}')">
         🔄 Request Swap
       </button>`;
+  }
 
   card.innerHTML = `
     ${coverHtml}
