@@ -31,11 +31,12 @@ async function loadAllBooks() {
     .order('created_at', { ascending: false });
 
   if (error) { 
-    console.error('Failed to load books:', error);
-    showToast('Failed to load books.', 'error'); 
+    console.error('Failed to load books from database:', error);
+    showToast(`Database error: ${error.message || 'Check Supabase RLS policies'}`, 'error'); 
     return; 
   }
 
+  console.log(`[Book Swap Connect] Successfully loaded ${books ? books.length : 0} books from database:`, books);
   allBooks = books || [];
   if (countEl) countEl.textContent = allBooks.length;
   renderBooks();
