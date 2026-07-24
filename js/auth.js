@@ -50,14 +50,18 @@ async function registerUser(name, email, password) {
 
   const user = data.user;
   if (user) {
-    // Create profile row
-    await _supabase.from('profiles').insert({
-      id:           user.id,
-      display_name: name,
-      email:        email,
-      bio:          '',
-      avatar_url:   ''
-    });
+    // Create or update profile row (upsert)
+    try {
+      await _supabase.from('profiles').upsert({
+        id:           user.id,
+        display_name: name,
+        email:        email,
+        bio:          '',
+        avatar_url:   ''
+      }, { onConflict: 'id' });
+    } catch (pErr) {
+      console.warn('Profile creation warning:', pErr);
+    }
   }
 
   showToast(`Welcome, ${name}! 🎉`, 'success');

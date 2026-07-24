@@ -35,18 +35,23 @@ async function loadAllBooks() {
     grid.innerHTML = '<div class="loading-overlay" style="grid-column:1/-1"><div class="spinner"></div></div>';
   }
 
-  const { data: books, error } = await _supabase
-    .from('books')
-    .select('*')
-    .order('created_at', { ascending: false });
+  const [booksRes, userSwapsRes] = await Promise.all([
+    _supabase.from('books').select('*').order('created_at', { ascending: false }),
+    currentUser ? _supabase.from('swaps').select('book_id').eq('requester_id', currentUser.id).eq('status', 'pending') : { data: [] }
+  ]);
 
-  if (error) { 
-    console.error('Failed to load books from database:', error);
-    showToast(`Database error: ${error.message || 'Check Supabase RLS policies'}`, 'error'); 
+  if (booksRes.error) { 
+    console.error('Failed to load books from database:', booksRes.error);
+    showToast(`Database error: ${booksRes.error.message || 'Check Supabase RLS policies'}`, 'error'); 
     return; 
   }
 
-  allBooks = books || [];
+  const pendingBookIds = new Set((userSwapsRes.data || []).map(s => s.book_id));
+  allBooks = (booksRes.data || []).map(b => ({
+    ...b,
+    hasPendingRequest: pendingBookIds.has(b.id)
+  }));
+
   if (countEl) countEl.textContent = allBooks.length;
   renderBooks();
 }
@@ -100,6 +105,8 @@ function createBookCard(book) {
     actionBtn = `<div style="margin-top:12px;text-align:center"><span class="badge badge-accepted" style="font-size:0.75rem;padding:6px 12px;display:inline-block;width:100%">Your Listing</span></div>`;
   } else if (!book.available) {
     actionBtn = `<div style="margin-top:12px;text-align:center"><span class="badge badge-declined" style="font-size:0.75rem;padding:6px 12px;display:inline-block;width:100%">Currently Unavailable</span></div>`;
+  } else if (book.hasPendingRequest) {
+    actionBtn = `<div style="margin-top:12px;text-align:center"><span class="badge badge-pending" style="font-size:0.75rem;padding:6px 12px;display:inline-block;width:100%">📬 Request Pending</span></div>`;
   } else {
     actionBtn = `<button class="btn btn-primary btn-sm w-full" style="margin-top:12px"
         onclick="openSwapModal('${book.id}','${escapeHtml(book.title)}','${escapeHtml(book.owner_name||'')}','${book.owner_id}')">

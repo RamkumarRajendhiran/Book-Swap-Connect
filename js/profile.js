@@ -62,15 +62,22 @@ async function loadProfile() {
 
 // ── Stats ─────────────────────────────────────────────────────
 async function loadMyStats() {
-  const [booksRes, swapsRes, reqRes] = await Promise.all([
-    _supabase.from('books').select('*', { count: 'exact', head: true }).eq('owner_id', currentUser.id),
-    _supabase.from('swaps').select('*', { count: 'exact', head: true }).eq('owner_id', currentUser.id).eq('status', 'accepted'),
-    _supabase.from('swaps').select('*', { count: 'exact', head: true }).eq('requester_id', currentUser.id)
-  ]);
+  try {
+    const [booksRes, swapsOwnerRes, swapsReqRes, reqRes] = await Promise.all([
+      _supabase.from('books').select('*', { count: 'exact', head: true }).eq('owner_id', currentUser.id),
+      _supabase.from('swaps').select('*', { count: 'exact', head: true }).eq('owner_id', currentUser.id).eq('status', 'accepted'),
+      _supabase.from('swaps').select('*', { count: 'exact', head: true }).eq('requester_id', currentUser.id).eq('status', 'accepted'),
+      _supabase.from('swaps').select('*', { count: 'exact', head: true }).eq('requester_id', currentUser.id)
+    ]);
 
-  document.getElementById('stat-books').textContent    = booksRes.count ?? '—';
-  document.getElementById('stat-swaps').textContent    = swapsRes.count ?? '—';
-  document.getElementById('stat-requests').textContent = reqRes.count   ?? '—';
+    const totalSwaps = (swapsOwnerRes.count || 0) + (swapsReqRes.count || 0);
+
+    document.getElementById('stat-books').textContent    = booksRes.count ?? 0;
+    document.getElementById('stat-swaps').textContent    = totalSwaps;
+    document.getElementById('stat-requests').textContent = reqRes.count   ?? 0;
+  } catch (e) {
+    console.error('Failed to load stats:', e);
+  }
 }
 
 // ── Avatar Upload ─────────────────────────────────────────────
@@ -153,6 +160,16 @@ function initProfileForm() {
     if (error) {
       showToast('Failed to save profile.', 'error');
     } else {
+      // Sync display name to user's books & swaps tables
+      try {
+        await Promise.all([
+          _supabase.from('books').update({ owner_name: name }).eq('owner_id', currentUser.id),
+          _supabase.from('swaps').update({ requester_name: name }).eq('requester_id', currentUser.id)
+        ]);
+      } catch (sErr) {
+        console.warn('Could not cascade profile name update:', sErr);
+      }
+
       document.getElementById('profile-display-name').textContent = name || 'No name set';
       document.getElementById('profile-bio-display').textContent  = bio  || 'No bio yet.';
       editSection.style.display = 'none';

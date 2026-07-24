@@ -87,7 +87,7 @@ create policy "swaps_insert" on swaps for insert
 create policy "swaps_update" on swaps for update
   using (auth.uid() = requester_id or auth.uid() = owner_id);
 create policy "swaps_delete" on swaps for delete
-  using (auth.uid() = requester_id);
+  using (auth.uid() = requester_id or auth.uid() = owner_id);
 ```
 
 ---

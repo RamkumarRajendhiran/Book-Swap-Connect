@@ -118,9 +118,19 @@ async function acceptSwap(swapId) {
 
     if (error) throw error;
 
-    // Mark book unavailable
+    // Mark book unavailable & auto-decline other pending requests for this book
     if (swapData && swapData.book_id) {
       await _supabase.from('books').update({ available: false }).eq('id', swapData.book_id);
+      
+      try {
+        await _supabase.from('swaps')
+          .update({ status: 'declined' })
+          .eq('book_id', swapData.book_id)
+          .eq('status', 'pending')
+          .neq('id', swapId);
+      } catch (dErr) {
+        console.warn('Could not auto-decline secondary pending swaps:', dErr);
+      }
     }
 
     showToast('Swap accepted! Your location shared with the requester. 📍', 'success');

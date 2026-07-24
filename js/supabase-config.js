@@ -5,8 +5,8 @@
 // Supabase project URL and anon key (see README.md Step 1).
 // No billing required — Supabase is completely free to start.
 
-const SUPABASE_URL  = 'https://smyqjldupqfvwzaybovd.supabase.co';
-const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNteXFqbGR1cHFmdnd6YXlib3ZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjM2NDMxMzYsImV4cCI6MjA3OTIxOTEzNn0.jX2_hCq6KxHn6XG41m3-pP68H2p76R686-6v7Xy7_f8';
+const SUPABASE_URL  = 'https://czsuaddpejvchwejiobx.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6c3VhZGRwZWp2Y2h3ZWppb2J4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ4NjIzMTAsImV4cCI6MjA3OTIxOTEzNn0.lO5cdIS7PS3d_RdEwB8RSiX6DD4W2cJmu5mP5OV8RDg';
 
 
 // Cross-tab real-time broadcast channel for Mock mode
@@ -422,6 +422,8 @@ class SmartSupabaseClient {
     this.realClient = realClient;
     this.mockClient = mockClient;
     this.useMock = false;
+    this.realChannel = null;
+    this.realListeners = new Set();
 
     this.auth = {
       getSession: async () => {
@@ -504,7 +506,7 @@ class SmartSupabaseClient {
   _isNetworkError(err) {
     if (!err) return false;
     const msg = (err.message || String(err)).toLowerCase();
-    return msg.includes('failed to fetch') || msg.includes('network') || msg.includes('fetch failed') || msg.includes('load failed') || msg.includes('invalid url');
+    return msg.includes('failed to fetch') || msg.includes('network') || msg.includes('fetch failed') || msg.includes('load failed');
   }
 
   _enableMockFallback() {
@@ -547,7 +549,26 @@ class SmartSupabaseClient {
   }
 
   onSync(cb) {
-    return this.mockClient.onSync(cb);
+    if (this.useMock) return this.mockClient.onSync(cb);
+
+    this.realListeners.add(cb);
+    if (!this.realChannel) {
+      try {
+        this.realChannel = this.realClient.channel('public:db-sync')
+          .on('postgres_changes', { event: '*', schema: 'public' }, (payload) => {
+            const eventData = { table: payload.table, action: payload.eventType, payload };
+            this.realListeners.forEach(listener => {
+              try { listener(eventData); } catch (err) { console.error('Sync listener error:', err); }
+            });
+          })
+          .subscribe();
+      } catch (err) {
+        console.warn('Realtime channel subscription failed, falling back to mock sync:', err);
+      }
+    }
+    return () => {
+      this.realListeners.delete(cb);
+    };
   }
 
   channel(name) {
@@ -565,7 +586,6 @@ let _supabase;
 const mockClient = new MockSupabaseClient();
 const isPlaceholder = !SUPABASE_URL || 
                       SUPABASE_URL === 'YOUR_SUPABASE_URL' || 
-                      SUPABASE_URL.includes('smyqjldupqfvwzaybovd.supabase.co') ||
                       !SUPABASE_ANON || 
                       SUPABASE_ANON === 'YOUR_SUPABASE_ANON_KEY';
 
@@ -581,5 +601,6 @@ if (isPlaceholder) {
     _supabase = mockClient;
   }
 }
+
 
 
