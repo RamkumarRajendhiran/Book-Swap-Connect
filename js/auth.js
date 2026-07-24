@@ -49,6 +49,8 @@ async function registerUser(name, email, password) {
   if (error) { showToast(friendlyError(error.message), 'error'); throw error; }
 
   const user = data.user;
+  const session = data.session;
+
   if (user) {
     // Create or update profile row (upsert)
     try {
@@ -64,14 +66,23 @@ async function registerUser(name, email, password) {
     }
   }
 
+  if (!session) {
+    showToast('Account created! 📧 Check your email inbox to confirm, or turn off "Confirm Email" in Supabase settings to log in instantly.', 'info');
+    return;
+  }
+
   showToast(`Welcome, ${name}! 🎉`, 'success');
   setTimeout(() => { window.location.href = 'dashboard.html'; }, 1000);
 }
 
 // ── Login ─────────────────────────────────────────────────────
 async function loginUser(email, password) {
-  const { error } = await _supabase.auth.signInWithPassword({ email, password });
-  if (error) { showToast(friendlyError(error.message), 'error'); throw error; }
+  const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    console.error('Sign in error:', error);
+    showToast(friendlyError(error.message), 'error');
+    throw error;
+  }
   showToast('Welcome back! 📚', 'success');
   setTimeout(() => { window.location.href = 'dashboard.html'; }, 800);
 }
@@ -85,12 +96,12 @@ async function logoutUser() {
 // ── Friendly error messages ───────────────────────────────────
 function friendlyError(msg = '') {
   if (msg.includes('already registered'))  return 'That email is already registered. Try logging in.';
-  if (msg.includes('Invalid login'))       return 'Incorrect email or password.';
+  if (msg.includes('Invalid login'))       return 'Incorrect email or password, or email is not confirmed.';
   if (msg.includes('Password should'))     return 'Password must be at least 6 characters.';
   if (msg.includes('User not found'))      return 'No account found with that email.';
-  if (msg.includes('Email not confirmed')) return 'Check your email for a confirmation link.';
+  if (msg.includes('Email not confirmed')) return 'Email not confirmed yet. Check your inbox or turn off "Confirm Email" in Supabase settings.';
   if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network')) {
-    return 'Cloud database connection failed. Using local mode — please try again.';
+    return 'Cloud database connection failed. Please check network.';
   }
   return msg || 'Something went wrong. Please try again.';
 }

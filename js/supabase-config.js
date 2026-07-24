@@ -430,6 +430,16 @@ class SmartSupabaseClient {
         if (this.useMock) return this.mockClient.auth.getSession();
         try {
           const res = await this.realClient.auth.getSession();
+          if (res && res.data && res.data.session) return res;
+
+          // Backup check from sessionStorage if localStorage was isolated (e.g. file:// protocol)
+          try {
+            const backupSession = JSON.parse(sessionStorage.getItem('sb_active_session') || 'null');
+            if (backupSession && backupSession.user) {
+              return { data: { session: backupSession }, error: null };
+            }
+          } catch (e) {}
+
           if (res && res.error && this._isNetworkError(res.error)) {
             this._enableMockFallback();
             return this.mockClient.auth.getSession();
@@ -447,6 +457,9 @@ class SmartSupabaseClient {
         if (this.useMock) return this.mockClient.auth.signUp(args);
         try {
           const res = await this.realClient.auth.signUp(args);
+          if (res && res.data && res.data.session) {
+            try { sessionStorage.setItem('sb_active_session', JSON.stringify(res.data.session)); } catch (e) {}
+          }
           if (res && res.error && this._isNetworkError(res.error)) {
             this._enableMockFallback();
             return this.mockClient.auth.signUp(args);
@@ -464,6 +477,9 @@ class SmartSupabaseClient {
         if (this.useMock) return this.mockClient.auth.signInWithPassword(args);
         try {
           const res = await this.realClient.auth.signInWithPassword(args);
+          if (res && res.data && res.data.session) {
+            try { sessionStorage.setItem('sb_active_session', JSON.stringify(res.data.session)); } catch (e) {}
+          }
           if (res && res.error && this._isNetworkError(res.error)) {
             this._enableMockFallback();
             return this.mockClient.auth.signInWithPassword(args);
@@ -478,6 +494,7 @@ class SmartSupabaseClient {
         }
       },
       signOut: async () => {
+        try { sessionStorage.removeItem('sb_active_session'); } catch (e) {}
         if (this.useMock) return this.mockClient.auth.signOut();
         try {
           return await this.realClient.auth.signOut();
