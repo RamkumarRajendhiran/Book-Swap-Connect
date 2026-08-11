@@ -1,12 +1,32 @@
 {
   "name": "book-swap-connect",
   "version": "1.0.0",
-  "description": "Book Swap Connect with Vercel deployment support",
-  "main": "index.html",
+  "description": "Book Swap Connect 3D - Full MERN Stack Edition",
+  "main": "server/server.js",
+  "type": "commonjs",
   "scripts": {
-    "build": "node build.js"
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "nodemon server/server.js",
+    "client": "vite",
+    "build": "vite build",
+    "start": "node server/server.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC"
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.4.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.23.1",
+    "three": "^0.165.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.0",
+    "concurrently": "^8.2.2",
+    "nodemon": "^3.1.2",
+    "vite": "^5.2.12"
+  }
 }
