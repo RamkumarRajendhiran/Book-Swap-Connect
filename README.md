@@ -51,6 +51,15 @@ npm run build
 NODE_ENV=production npm start
 ```
 
+### Deploying to Vercel (Frontend + Serverless Express API)
+
+1. Push the repository to GitHub (includes [vercel.json](vercel.json) and [api/index.js](api/index.js)).
+2. In **Vercel Project Settings → Environment Variables**, add:
+   - `MONGO_URI` — your MongoDB Online connection string (with `/bookswapconnect` database path)
+   - `JWT_SECRET` — a long random secret string
+3. Ensure MongoDB Atlas **Network Access** allows `0.0.0.0/0` so Vercel serverless functions can connect.
+4. Trigger a **Redeploy** on Vercel after saving Environment Variables.
+
 ---
 
 ## 📁 Project Structure

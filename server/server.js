@@ -19,7 +19,7 @@ app.use('/api', (req, res, next) => {
   if (req.path === '/health') return next();
   if (!isConnected()) {
     return res.status(503).json({
-      message: 'Database is not connected to MongoDB Online. Please verify MONGO_URI in .env.'
+      message: 'Database is not connected to MongoDB Online. Please verify MONGO_URI in .env or environment variables.'
     });
   }
   next();
@@ -44,9 +44,9 @@ app.use('/api/*', (req, res) => {
   res.status(404).json({ message: `API route not found: ${req.method} ${req.originalUrl}` });
 });
 
-// Serve built React frontend in production
+// Serve built React frontend in standalone production mode (Vercel serves dist via CDN)
 const distPath = path.join(__dirname, '../dist');
-if (process.env.NODE_ENV === 'production' && fs.existsSync(distPath)) {
+if (process.env.NODE_ENV === 'production' && !process.env.VERCEL && fs.existsSync(distPath)) {
   app.use(express.static(distPath));
   app.get('*', (req, res) => {
     res.sendFile(path.join(distPath, 'index.html'));

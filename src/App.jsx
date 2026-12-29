@@ -38,7 +38,7 @@ export default function App() {
           ) : (
             <>
               ⚠️ <strong>MongoDB Online Not Connected:</strong> {dbStatus.error} Set a valid{' '}
-              <code>MONGO_URI</code> in your <code>.env</code> file and restart the server.
+              <code>MONGO_URI</code> in <code>.env</code> (or Vercel Environment Variables) and restart/redeploy.
             </>
           )}
         </div>
