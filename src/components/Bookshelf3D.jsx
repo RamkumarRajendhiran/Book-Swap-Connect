@@ -25,7 +25,9 @@ export default function Bookshelf3D({ books = [], onSelectBook, height = '460px'
         aria-label="Interactive 3D bookshelf"
       />
       <p className="text-xs text-muted text-center mt-8">
-        Hover over any hardcover on the shelf and click it to inspect in 3D
+        {books.length > 0
+          ? 'Hover over any hardcover on the shelf and click it to inspect in 3D'
+          : 'This 3D shelf is empty — add books in MongoDB to see them appear here'}
       </p>
     </div>
   );

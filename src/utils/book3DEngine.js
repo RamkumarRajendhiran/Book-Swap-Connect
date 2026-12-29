@@ -313,14 +313,7 @@ export function init3DBookshelf(container, booksArray, onBookSelect) {
   const width = container.clientWidth || 800;
   const height = container.clientHeight || 480;
 
-  const displayList =
-    booksArray && booksArray.length > 0
-      ? booksArray.slice(0, 12)
-      : [
-          { title: 'The Great Gatsby', author: 'F. Scott Fitzgerald', genre: 'classic' },
-          { title: 'Dune', author: 'Frank Herbert', genre: 'scifi' },
-          { title: 'Clean Code', author: 'Robert C. Martin', genre: 'technology' }
-        ];
+  const displayList = Array.isArray(booksArray) ? booksArray.slice(0, 12) : [];
 
   const spacing = 1.45;
   const shelfWidth = Math.max(8, displayList.length * spacing + 2);
