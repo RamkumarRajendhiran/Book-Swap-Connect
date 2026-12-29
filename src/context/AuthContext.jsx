@@ -8,15 +8,20 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem('token') || '');
   const [loading, setLoading] = useState(true);
   const [pendingSwapCount, setPendingSwapCount] = useState(0);
-  const [dbStatus, setDbStatus] = useState({ checked: false, connected: true, error: null });
+  const [dbStatus, setDbStatus] = useState({ checked: false, apiReachable: true, connected: true, error: null });
 
   const checkHealth = useCallback(async () => {
     try {
       const res = await fetch('/api/health');
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error('Express API server returned non-JSON response');
+      }
       const data = await res.json();
       const connected = Boolean(data?.database?.connected);
       setDbStatus({
         checked: true,
+        apiReachable: true,
         connected,
         error: connected ? null : data?.database?.error || 'MongoDB Online is not connected yet.'
       });
@@ -24,8 +29,9 @@ export const AuthProvider = ({ children }) => {
     } catch {
       setDbStatus({
         checked: true,
+        apiReachable: false,
         connected: false,
-        error: 'Unable to reach Express API server.'
+        error: 'Unable to reach Express API server. Run "npm run dev" and open http://localhost:3000.'
       });
       return false;
     }

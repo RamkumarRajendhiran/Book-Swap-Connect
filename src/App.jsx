@@ -31,8 +31,16 @@ export default function App() {
       </div>
       {dbStatus.checked && !dbStatus.connected && (
         <div className="db-banner" role="alert">
-          ⚠️ <strong>MongoDB Online Not Connected:</strong> {dbStatus.error} Set a valid{' '}
-          <code>MONGO_URI</code> in your <code>.env</code> file and restart the server.
+          {dbStatus.apiReachable === false ? (
+            <>
+              ⚠️ <strong>Express API Server Not Reachable:</strong> {dbStatus.error}
+            </>
+          ) : (
+            <>
+              ⚠️ <strong>MongoDB Online Not Connected:</strong> {dbStatus.error} Set a valid{' '}
+              <code>MONGO_URI</code> in your <code>.env</code> file and restart the server.
+            </>
+          )}
         </div>
       )}
       <Navbar />
