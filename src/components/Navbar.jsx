@@ -2,45 +2,66 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-export default function Navbar({ swapBadgeCount = 0 }) {
-  const { user, logout } = useAuth();
+export default function Navbar() {
+  const { user, logout, pendingSwapCount } = useAuth();
   const location = useLocation();
 
-  const isActive = (path) => location.pathname === path ? 'nav-link active' : 'nav-link';
-  const isMobileActive = (path) => location.pathname === path ? 'mobile-nav-link active' : 'mobile-nav-link';
+  const isActive = (path) => (location.pathname === path ? 'nav-link active' : 'nav-link');
+  const isMobileActive = (path) =>
+    location.pathname === path ? 'mobile-nav-link active' : 'mobile-nav-link';
 
   return (
     <>
       <nav className="navbar" role="navigation" aria-label="Main navigation">
-        <Link to={user ? "/dashboard" : "/"} className="navbar-brand">
+        <Link to={user ? '/dashboard' : '/'} className="navbar-brand">
           <div className="brand-icon">📚</div>
           Book Swap Connect 3D
         </Link>
 
         {user && (
           <ul className="navbar-nav">
-            <li><Link to="/dashboard" className={isActive('/dashboard')}>🏠 Browse</Link></li>
-            <li><Link to="/library" className={isActive('/library')}>📚 My Library</Link></li>
+            <li>
+              <Link to="/dashboard" className={isActive('/dashboard')}>
+                🏠 Browse
+              </Link>
+            </li>
+            <li>
+              <Link to="/library" className={isActive('/library')}>
+                📚 My Library
+              </Link>
+            </li>
             <li>
               <Link to="/swaps" className={isActive('/swaps')} style={{ position: 'relative' }}>
                 🔄 Swaps
-                {swapBadgeCount > 0 && <span className="nav-badge">{swapBadgeCount}</span>}
+                {pendingSwapCount > 0 && <span className="nav-badge">{pendingSwapCount}</span>}
               </Link>
             </li>
-            <li><Link to="/profile" className={isActive('/profile')}>👤 Profile</Link></li>
+            <li>
+              <Link to="/profile" className={isActive('/profile')}>
+                👤 Profile
+              </Link>
+            </li>
           </ul>
         )}
 
         <div className="navbar-user">
           {user ? (
             <>
-              <div style={{ background: 'var(--indigo)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', width: '36px', height: '36px', borderRadius: '50%' }}>
-                {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-              </div>
-              <button onClick={logout} className="btn btn-ghost btn-sm">Sign Out</button>
+              {user.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.name} className="navbar-avatar" />
+              ) : (
+                <div className="navbar-avatar-fallback">
+                  {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                </div>
+              )}
+              <button onClick={logout} className="btn btn-ghost btn-sm">
+                Sign Out
+              </button>
             </>
           ) : (
-            <Link to="/" className="btn btn-primary btn-sm">Sign In →</Link>
+            <Link to="/" className="btn btn-primary btn-sm">
+              Sign In →
+            </Link>
           )}
         </div>
       </nav>
@@ -58,7 +79,14 @@ export default function Navbar({ swapBadgeCount = 0 }) {
           <Link to="/swaps" className={isMobileActive('/swaps')}>
             <span className="nav-icon" style={{ position: 'relative' }}>
               🔄
-              {swapBadgeCount > 0 && <span className="nav-badge" style={{ position: 'absolute', top: '-6px', right: '-10px', fontSize: '0.55rem', padding: '1px 5px' }}>{swapBadgeCount}</span>}
+              {pendingSwapCount > 0 && (
+                <span
+                  className="nav-badge"
+                  style={{ position: 'absolute', top: '-6px', right: '-10px', fontSize: '0.55rem', padding: '1px 5px' }}
+                >
+                  {pendingSwapCount}
+                </span>
+              )}
             </span>
             <span>Swaps</span>
           </Link>

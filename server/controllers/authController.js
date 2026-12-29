@@ -1,76 +1,147 @@
 const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
 const User = require('../models/User');
+const Book = require('../models/Book');
+const Swap = require('../models/Swap');
 const { JWT_SECRET } = require('../middleware/authMiddleware');
-const { inMemoryStore, isConnected } = require('../config/db');
 
-exports.register = async (req, res) => {
+function signToken(user) {
+  return jwt.sign(
+    { id: user._id.toString(), name: user.name, email: user.email },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
+function formatUserResponse(user) {
+  return {
+    id: user._id,
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    bio: user.bio || '',
+    location: user.location || 'Not specified',
+    avatarUrl: user.avatarUrl || '',
+    createdAt: user.createdAt
+  };
+}
+
+exports.register = async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, location } = req.body;
     if (!name || !email || !password) {
       return res.status(400).json({ message: 'Name, email, and password are required' });
     }
-
-    if (isConnected()) {
-      let existing = await User.findOne({ email: email.toLowerCase() });
-      if (existing) return res.status(400).json({ message: 'User already exists' });
-
-      const newUser = new User({ name, email: email.toLowerCase(), password });
-      await newUser.save();
-
-      const token = jwt.sign({ id: newUser._id, name: newUser.name, email: newUser.email }, JWT_SECRET, { expiresIn: '7d' });
-      return res.json({ token, user: { id: newUser._id, name: newUser.name, email: newUser.email, location: newUser.location, avatarUrl: newUser.avatarUrl } });
-    } else {
-      let existing = inMemoryStore.users.find(u => u.email === email.toLowerCase());
-      if (existing) return res.status(400).json({ message: 'User already exists' });
-      const hashedPassword = await bcrypt.hash(password, 10);
-      const user = { _id: 'user_' + Date.now(), name, email: email.toLowerCase(), password: hashedPassword, location: 'Brooklyn, NY', avatarUrl: '' };
-      inMemoryStore.users.push(user);
-      const token = jwt.sign({ id: user._id, name: user.name, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
-      return res.json({ token, user: { id: user._id, name: user.name, email: user.email, location: user.location, avatarUrl: user.avatarUrl } });
+    if (String(password).length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters' });
     }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing) {
+      return res.status(409).json({ message: 'An account with this email already exists' });
+    }
+
+    const newUser = new User({
+      name: String(name).trim(),
+      email: normalizedEmail,
+      password,
+      location: location ? String(location).trim() : 'Not specified'
+    });
+    await newUser.save();
+
+    const token = signToken(newUser);
+    return res.status(201).json({ token, user: formatUserResponse(newUser) });
   } catch (err) {
-    res.status(500).json({ message: 'Server error during registration' });
+    next(err);
   }
 };
 
-exports.login = async (req, res) => {
+exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) return res.status(400).json({ message: 'Email and password required' });
-
-    if (isConnected()) {
-      const user = await User.findOne({ email: email.toLowerCase() });
-      if (!user) return res.status(400).json({ message: 'Invalid credentials' });
-      const isMatch = await user.comparePassword(password);
-      if (!isMatch) return res.status(400).json({ message: 'Invalid credentials' });
-      const token = jwt.sign({ id: user._id, name: user.name, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
-      return res.json({ token, user: { id: user._id, name: user.name, email: user.email, location: user.location, avatarUrl: user.avatarUrl } });
-    } else {
-      const user = inMemoryStore.users.find(u => u.email === email.toLowerCase());
-      if (!user) return res.status(400).json({ message: 'Invalid credentials' });
-      const isMatch = await bcrypt.compare(password, user.password);
-      if (!isMatch) return res.status(400).json({ message: 'Invalid credentials' });
-      const token = jwt.sign({ id: user._id, name: user.name, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
-      return res.json({ token, user: { id: user._id, name: user.name, email: user.email, location: user.location, avatarUrl: user.avatarUrl } });
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
     }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail }).select('+password');
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    const token = signToken(user);
+    return res.json({ token, user: formatUserResponse(user) });
   } catch (err) {
-    res.status(500).json({ message: 'Server error during login' });
+    next(err);
   }
 };
 
-exports.getMe = async (req, res) => {
+exports.getMe = async (req, res, next) => {
   try {
-    if (isConnected()) {
-      const user = await User.findById(req.user.id).select('-password');
-      if (!user) return res.status(404).json({ message: 'User not found' });
-      return res.json({ id: user._id, name: user.name, email: user.email, location: user.location, avatarUrl: user.avatarUrl });
-    } else {
-      const user = inMemoryStore.users.find(u => u._id === req.user.id);
-      if (!user) return res.json({ id: req.user.id, name: req.user.name || 'Demo User', email: req.user.email, location: 'Brooklyn, NY', avatarUrl: '' });
-      return res.json({ id: user._id, name: user.name, email: user.email, location: user.location, avatarUrl: user.avatarUrl });
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ message: 'User account not found' });
     }
+
+    const [booksCount, completedSwapsCount, activeSwapsCount, pendingIncomingCount, outgoingRequestsCount] =
+      await Promise.all([
+        Book.countDocuments({ owner: user._id }),
+        Swap.countDocuments({
+          $or: [{ owner: user._id }, { requester: user._id }],
+          status: 'completed'
+        }),
+        Swap.countDocuments({
+          $or: [{ owner: user._id }, { requester: user._id }],
+          status: 'accepted'
+        }),
+        Swap.countDocuments({ owner: user._id, status: 'pending' }),
+        Swap.countDocuments({ requester: user._id, status: 'pending' })
+      ]);
+
+    return res.json({
+      ...formatUserResponse(user),
+      stats: {
+        booksCount,
+        completedSwapsCount,
+        activeSwapsCount,
+        pendingIncomingCount,
+        outgoingRequestsCount
+      }
+    });
   } catch (err) {
-    res.status(500).json({ message: 'Server error' });
+    next(err);
+  }
+};
+
+exports.updateProfile = async (req, res, next) => {
+  try {
+    const { name, bio, location, avatarUrl } = req.body;
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ message: 'User account not found' });
+    }
+
+    if (name !== undefined) {
+      const trimmed = String(name).trim();
+      if (trimmed.length < 2) {
+        return res.status(400).json({ message: 'Display name must be at least 2 characters' });
+      }
+      user.name = trimmed;
+    }
+    if (bio !== undefined) user.bio = String(bio).trim();
+    if (location !== undefined) user.location = String(location).trim() || 'Not specified';
+    if (avatarUrl !== undefined) user.avatarUrl = String(avatarUrl);
+
+    await user.save();
+
+    const token = signToken(user);
+    return res.json({ token, user: formatUserResponse(user) });
+  } catch (err) {
+    next(err);
   }
 };

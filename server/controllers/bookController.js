@@ -1,117 +1,139 @@
 const Book = require('../models/Book');
-const { inMemoryStore, isConnected } = require('../config/db');
+const Swap = require('../models/Swap');
 
-exports.getBooks = async (req, res) => {
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+exports.getBooks = async (req, res, next) => {
   try {
-    const { genre, search } = req.query;
+    const { genre, search, available } = req.query;
+    const query = {};
 
-    if (isConnected()) {
-      let query = {};
-      if (genre && genre !== 'all') query.genre = genre.toLowerCase();
-      if (search) {
-        query.$or = [
-          { title: { $regex: search, $options: 'i' } },
-          { author: { $regex: search, $options: 'i' } }
-        ];
-      }
-      const books = await Book.find(query).populate('owner', 'name location email avatarUrl').sort({ createdAt: -1 });
-      return res.json(books);
-    } else {
-      let list = [...inMemoryStore.books];
-      if (genre && genre !== 'all') list = list.filter(b => b.genre.toLowerCase() === genre.toLowerCase());
-      if (search) {
-        const s = search.toLowerCase();
-        list = list.filter(b => b.title.toLowerCase().includes(s) || b.author.toLowerCase().includes(s));
-      }
-      return res.json(list);
+    if (genre && genre !== 'all') {
+      query.genre = String(genre).toLowerCase().trim();
     }
+
+    if (available === 'true') query.available = true;
+    if (available === 'false') query.available = false;
+
+    if (search && String(search).trim()) {
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
+      query.$or = [{ title: regex }, { author: regex }, { genre: regex }];
+    }
+
+    const books = await Book.find(query)
+      .populate('owner', 'name avatarUrl')
+      .sort({ createdAt: -1 });
+
+    return res.json(books);
   } catch (err) {
-    res.status(500).json({ message: 'Error fetching books' });
+    next(err);
   }
 };
 
-exports.getMyBooks = async (req, res) => {
+exports.getMyBooks = async (req, res, next) => {
   try {
-    const userId = req.user.id;
-    if (isConnected()) {
-      const books = await Book.find({ owner: userId }).sort({ createdAt: -1 });
-      return res.json(books);
-    } else {
-      const list = inMemoryStore.books.filter(b => b.owner && (b.owner._id === userId || b.owner === userId));
-      return res.json(list);
-    }
+    const books = await Book.find({ owner: req.user.id })
+      .populate('owner', 'name avatarUrl')
+      .sort({ createdAt: -1 });
+
+    return res.json(books);
   } catch (err) {
-    res.status(500).json({ message: 'Error fetching my books' });
+    next(err);
   }
 };
 
-exports.addBook = async (req, res) => {
+exports.addBook = async (req, res, next) => {
   try {
-    const { title, author, genre, coverUrl } = req.body;
-    if (!title) return res.status(400).json({ message: 'Title is required' });
-
-    if (isConnected()) {
-      const newBook = new Book({
-        owner: req.user.id,
-        title,
-        author: author || 'Unknown Author',
-        genre: genre || 'fiction',
-        coverUrl: coverUrl || '',
-        available: true
-      });
-      await newBook.save();
-      return res.status(201).json(newBook);
-    } else {
-      const book = {
-        _id: 'b_' + Date.now(),
-        owner: { _id: req.user.id, name: req.user.name || 'User', location: 'Brooklyn, NY' },
-        title,
-        author: author || 'Unknown Author',
-        genre: genre || 'fiction',
-        coverUrl: coverUrl || '',
-        available: true,
-        createdAt: new Date()
-      };
-      inMemoryStore.books.unshift(book);
-      return res.status(201).json(book);
+    const { title, author, genre, condition, description, coverUrl } = req.body;
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ message: 'Book title is required' });
     }
+
+    const newBook = new Book({
+      owner: req.user.id,
+      title: String(title).trim(),
+      author: author ? String(author).trim() : 'Unknown Author',
+      genre: genre ? String(genre).toLowerCase().trim() : 'fiction',
+      condition: condition || 'Good',
+      description: description ? String(description).trim() : '',
+      coverUrl: coverUrl || '',
+      available: true
+    });
+
+    await newBook.save();
+    await newBook.populate('owner', 'name avatarUrl');
+    return res.status(201).json(newBook);
   } catch (err) {
-    res.status(500).json({ message: 'Error adding book' });
+    next(err);
   }
 };
 
-exports.toggleAvailability = async (req, res) => {
+exports.updateBook = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    if (isConnected()) {
-      const book = await Book.findById(id);
-      if (!book) return res.status(404).json({ message: 'Book not found' });
-      book.available = !book.available;
-      await book.save();
-      return res.json(book);
-    } else {
-      const book = inMemoryStore.books.find(b => b._id === id);
-      if (!book) return res.status(404).json({ message: 'Book not found' });
-      book.available = !book.available;
-      return res.json(book);
+    const book = await Book.findById(req.params.id);
+    if (!book) {
+      return res.status(404).json({ message: 'Book not found' });
     }
+    if (!book.owner.equals(req.user.id)) {
+      return res.status(403).json({ message: 'You can only edit your own books' });
+    }
+
+    const { title, author, genre, condition, description, coverUrl, available } = req.body;
+    if (title !== undefined) book.title = String(title).trim();
+    if (author !== undefined) book.author = String(author).trim() || 'Unknown Author';
+    if (genre !== undefined) book.genre = String(genre).toLowerCase().trim();
+    if (condition !== undefined) book.condition = condition;
+    if (description !== undefined) book.description = String(description).trim();
+    if (coverUrl !== undefined) book.coverUrl = coverUrl;
+    if (typeof available === 'boolean') book.available = available;
+
+    await book.save();
+    await book.populate('owner', 'name avatarUrl');
+    return res.json(book);
   } catch (err) {
-    res.status(500).json({ message: 'Error toggling availability' });
+    next(err);
   }
 };
 
-exports.deleteBook = async (req, res) => {
+exports.toggleAvailability = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    if (isConnected()) {
-      await Book.findByIdAndDelete(id);
-      return res.json({ message: 'Book deleted' });
-    } else {
-      const idx = inMemoryStore.books.findIndex(b => b._id === id);
-      if (idx !== -1) inMemoryStore.books.splice(idx, 1);
-      return res.json({ message: 'Book deleted' });
+    const book = await Book.findById(req.params.id);
+    if (!book) {
+      return res.status(404).json({ message: 'Book not found' });
     }
+    if (!book.owner.equals(req.user.id)) {
+      return res.status(403).json({ message: 'You can only update your own books' });
+    }
+
+    book.available = !book.available;
+    await book.save();
+    await book.populate('owner', 'name avatarUrl');
+    return res.json(book);
   } catch (err) {
-    res.status(500).json({ message: 'Error deleting book' });
+    next(err);
+  }
+};
+
+exports.deleteBook = async (req, res, next) => {
+  try {
+    const book = await Book.findById(req.params.id);
+    if (!book) {
+      return res.status(404).json({ message: 'Book not found' });
+    }
+    if (!book.owner.equals(req.user.id)) {
+      return res.status(403).json({ message: 'You can only delete your own books' });
+    }
+
+    await Swap.updateMany(
+      { book: book._id, status: 'pending' },
+      { $set: { status: 'cancelled' } }
+    );
+    await book.deleteOne();
+
+    return res.json({ message: 'Book deleted successfully', id: req.params.id });
+  } catch (err) {
+    next(err);
   }
 };

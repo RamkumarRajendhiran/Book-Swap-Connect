@@ -1,30 +1,32 @@
 import React, { useEffect, useRef } from 'react';
+import { init3DBookshelf } from '../utils/book3DEngine';
+import { SPACE_BACKGROUNDS } from '../utils/spaceBackgrounds';
 
-export default function Bookshelf3D({ books = [], onSelectBook, height = '480px' }) {
+export default function Bookshelf3D({ books = [], onSelectBook, height = '460px' }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    if (containerRef.current && window.Book3DEngine) {
-      const formatted = books.map(b => ({
-        id: b._id || b.id,
-        title: b.title,
-        author: b.author || 'Unknown',
-        genre: b.genre ? b.genre.charAt(0).toUpperCase() + b.genre.slice(1) : 'Fiction',
-        owner: b.owner
-      }));
-
-      window.Book3DEngine.init3DBookshelf(containerRef.current.id, formatted, (selected) => {
-        if (onSelectBook) onSelectBook(selected);
-      });
-    }
-  }, [books]);
+    if (!containerRef.current) return undefined;
+    const cleanup = init3DBookshelf(containerRef.current, books, onSelectBook);
+    return cleanup;
+  }, [books, onSelectBook]);
 
   return (
-    <div
-      id="react-bookshelf-3d-canvas"
-      ref={containerRef}
-      className="canvas-3d-wrapper"
-      style={{ height, marginBottom: '28px' }}
-    />
+    <div style={{ marginBottom: '28px' }}>
+      <div
+        ref={containerRef}
+        className="canvas-3d-wrapper"
+        style={{
+          height,
+          backgroundImage: `linear-gradient(rgba(7, 7, 26, 0.68), rgba(7, 7, 26, 0.85)), url(${SPACE_BACKGROUNDS.showcase3d})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center'
+        }}
+        aria-label="Interactive 3D bookshelf"
+      />
+      <p className="text-xs text-muted text-center mt-8">
+        Hover over any hardcover on the shelf and click it to inspect in 3D
+      </p>
+    </div>
   );
 }

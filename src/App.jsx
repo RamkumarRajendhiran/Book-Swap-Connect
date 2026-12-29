@@ -10,24 +10,67 @@ import ProfilePage from './pages/ProfilePage';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
-  if (loading) return <div className="loading-overlay"><div className="spinner" /></div>;
+  if (loading) {
+    return (
+      <div className="loading-overlay">
+        <div className="spinner" />
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/" replace />;
   return children;
 };
 
 export default function App() {
-  const { user } = useAuth();
+  const { user, dbStatus } = useAuth();
 
   return (
     <>
-      <div className="mesh-bg"><div className="orb3" /></div>
+      <div className="mesh-bg">
+        <div className="orb3" />
+      </div>
+      {dbStatus.checked && !dbStatus.connected && (
+        <div className="db-banner" role="alert">
+          ⚠️ <strong>MongoDB Online Not Connected:</strong> {dbStatus.error} Set a valid{' '}
+          <code>MONGO_URI</code> in your <code>.env</code> file and restart the server.
+        </div>
+      )}
       <Navbar />
       <Routes>
         <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <HomePage />} />
-        <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-        <Route path="/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
-        <Route path="/swaps" element={<ProtectedRoute><SwapsPage /></ProtectedRoute>} />
-        <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/library"
+          element={
+            <ProtectedRoute>
+              <LibraryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/swaps"
+          element={
+            <ProtectedRoute>
+              <SwapsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to={user ? '/dashboard' : '/'} replace />} />
       </Routes>
     </>
   );

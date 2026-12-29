@@ -1,20 +1,21 @@
 import React, { useEffect, useRef } from 'react';
+import { initHeroScene } from '../utils/book3DEngine';
 
-export default function Hero3DCanvas({ height = '260px' }) {
+export default function Hero3DCanvas({ height = '240px' }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    if (containerRef.current && window.Book3DEngine) {
-      window.Book3DEngine.initHeroScene(containerRef.current.id);
-    }
+    if (!containerRef.current) return undefined;
+    const cleanup = initHeroScene(containerRef.current);
+    return cleanup;
   }, []);
 
   return (
     <div
-      id="react-hero-3d-canvas"
       ref={containerRef}
       className="canvas-3d-wrapper"
       style={{ marginTop: '24px', height }}
+      aria-label="Interactive 3D book carousel"
     />
   );
 }

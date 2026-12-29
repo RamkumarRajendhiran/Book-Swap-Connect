@@ -1,4 +1,5 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
+import { apiRequest } from '../api/client';
 
 const AuthContext = createContext();
 
@@ -6,55 +7,113 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(localStorage.getItem('token') || '');
   const [loading, setLoading] = useState(true);
+  const [pendingSwapCount, setPendingSwapCount] = useState(0);
+  const [dbStatus, setDbStatus] = useState({ checked: false, connected: true, error: null });
+
+  const checkHealth = useCallback(async () => {
+    try {
+      const res = await fetch('/api/health');
+      const data = await res.json();
+      const connected = Boolean(data?.database?.connected);
+      setDbStatus({
+        checked: true,
+        connected,
+        error: connected ? null : data?.database?.error || 'MongoDB Online is not connected yet.'
+      });
+      return connected;
+    } catch {
+      setDbStatus({
+        checked: true,
+        connected: false,
+        error: 'Unable to reach Express API server.'
+      });
+      return false;
+    }
+  }, []);
+
+  const refreshSwapCount = useCallback(async () => {
+    if (!localStorage.getItem('token')) return;
+    try {
+      const stats = await apiRequest('/api/swaps/stats');
+      setPendingSwapCount(stats?.pendingIncoming || 0);
+    } catch {
+      // Ignore transient errors
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const activeToken = localStorage.getItem('token');
+    if (!activeToken) {
+      setUser(null);
+      setPendingSwapCount(0);
+      setLoading(false);
+      return null;
+    }
+
+    try {
+      const userData = await apiRequest('/api/auth/me');
+      setUser(userData);
+      setPendingSwapCount(userData?.stats?.pendingIncomingCount || 0);
+      return userData;
+    } catch (err) {
+      if (err.status === 401 || err.status === 404) {
+        localStorage.removeItem('token');
+        setToken('');
+        setUser(null);
+        setPendingSwapCount(0);
+      }
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkHealth();
+  }, [checkHealth]);
 
   useEffect(() => {
     if (token) {
-      fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-        .then(res => {
-          if (res.ok) return res.json();
-          throw new Error('Unauthorized');
-        })
-        .then(userData => {
-          setUser(userData);
-        })
-        .catch(() => {
-          localStorage.removeItem('token');
-          setToken('');
-          setUser(null);
-        })
-        .finally(() => setLoading(false));
+      refreshUser();
     } else {
+      setUser(null);
+      setPendingSwapCount(0);
       setLoading(false);
     }
-  }, [token]);
+  }, [token, refreshUser]);
 
   const login = async (email, password) => {
-    const res = await fetch('/api/auth/login', {
+    const data = await apiRequest('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Login failed');
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
     return data.user;
   };
 
-  const register = async (name, email, password) => {
-    const res = await fetch('/api/auth/register', {
+  const register = async (name, email, password, location) => {
+    const data = await apiRequest('/api/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password })
+      body: JSON.stringify({ name, email, password, location })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Registration failed');
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
+    return data.user;
+  };
+
+  const updateProfile = async (payload) => {
+    const data = await apiRequest('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    if (data.token) {
+      localStorage.setItem('token', data.token);
+      setToken(data.token);
+    }
+    setUser((prev) => ({ ...(prev || {}), ...data.user }));
     return data.user;
   };
 
@@ -62,10 +121,26 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('token');
     setToken('');
     setUser(null);
+    setPendingSwapCount(0);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        dbStatus,
+        pendingSwapCount,
+        login,
+        register,
+        logout,
+        updateProfile,
+        refreshUser,
+        refreshSwapCount,
+        checkHealth
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
